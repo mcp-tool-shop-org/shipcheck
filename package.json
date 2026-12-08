@@ -7,7 +7,7 @@
     "shipcheck": "bin/shipcheck.mjs"
   },
   "scripts": {
-    "test": "node --test test/*.test.mjs",
+    "test": "node --test test/*.test.mjs test/*.test.js",
     "verify": "node bin/shipcheck.mjs help && node bin/shipcheck.mjs audit && node bin/shipcheck.mjs pack && node bin/shipcheck.mjs secrets && node bin/shipcheck.mjs manifest && node bin/shipcheck.mjs security-docs && node bin/shipcheck.mjs ci && node bin/shipcheck.mjs deps --publishable --no-alerts && echo '✓ verify passed'"
   },
   "files": [
@@ -45,5 +45,8 @@
     "@mcptoolshop/site-theme": {
       "optional": true
     }
+  },
+  "devDependencies": {
+    "fast-check": "^4.11.0"
   }
 }

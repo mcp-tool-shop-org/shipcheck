@@ -1,4 +1,8 @@
 .DS_Store
+node_modules/
+coverage/
+junit.xml
+*.tgz
 site/.astro/
 site/dist/
 site/node_modules/
