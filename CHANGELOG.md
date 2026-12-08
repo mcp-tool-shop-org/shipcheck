@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.0.10] - 2026-12-08
+
+### Security & Hardening
+
+- Hardened GitHub Actions workflows with SHA-pinned actions, least-privilege permissions, Dependabot config, and OpenSSF Scorecard / Best Practices compliance.
+- Added `fast-check` property-based fuzz tests (`test/fuzz.test.js`) and tightened verification/security-docs checks in `bin/shipcheck.mjs`.
+- Updated `site/` dependencies and lockfiles (`astro` 7.4.12, `postcss-selector-parser` override, and transitive security bumps) plus Atlas 1.28.0 pin.
+
 ## [1.0.9] - 2026-10-14
 
 ### Changed
