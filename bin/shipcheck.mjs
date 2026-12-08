@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
-import { readFileSync, readdirSync, writeFileSync, existsSync, copyFileSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync, existsSync, copyFileSync, statSync, realpathSync } from "node:fs";
 import { join, resolve, dirname, extname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -186,8 +186,8 @@ function auditCommand() {
     }
   }
 
-  const total = checked + unchecked + skipped;
-  const passRate = total > 0 ? Math.round((checked / (checked + unchecked)) * 100) : 0;
+  const applicable = checked + unchecked;
+  const passRate = applicable > 0 ? Math.round((checked / applicable) * 100) : (skipped > 0 ? 100 : 0);
 
   log(`${GREEN}Checked:${RESET}   ${checked}`);
   log(`${YELLOW}Unchecked:${RESET} ${unchecked}`);
@@ -250,16 +250,19 @@ async function fetchDogfoodIndex(dogfoodRepo, dogfoodRef) {
 }
 
 function evaluateDogfoodGate(index, repo, surface, freshnessDays) {
+  if (!index || typeof index !== "object" || !Object.hasOwn(index, repo)) {
+    return { pass: false, reason: "DOGFOOD_NO_RECORD", detail: `No dogfood record found for ${repo}` };
+  }
   const repoEntry = index[repo];
-  if (!repoEntry) {
+  if (!repoEntry || typeof repoEntry !== "object") {
     return { pass: false, reason: "DOGFOOD_NO_RECORD", detail: `No dogfood record found for ${repo}` };
   }
 
-  const surfaceEntry = repoEntry[surface];
-  if (!surfaceEntry) {
+  if (!Object.hasOwn(repoEntry, surface) || !repoEntry[surface] || typeof repoEntry[surface] !== "object") {
     const available = Object.keys(repoEntry).join(", ");
     return { pass: false, reason: "DOGFOOD_NO_SURFACE", detail: `No dogfood record for surface "${surface}" on ${repo}. Available: ${available || "none"}` };
   }
+  const surfaceEntry = repoEntry[surface];
 
   if (surfaceEntry.verification_status !== "accepted") {
     return { pass: false, reason: "DOGFOOD_REJECTED", detail: `Latest record was rejected by verifier (status: ${surfaceEntry.verification_status})` };
@@ -269,12 +272,19 @@ function evaluateDogfoodGate(index, repo, surface, freshnessDays) {
     return { pass: false, reason: "DOGFOOD_VERDICT_FAIL", detail: `Latest verified verdict is "${surfaceEntry.verified}" (run: ${surfaceEntry.run_id})` };
   }
 
+  if (surfaceEntry.finished_at == null || surfaceEntry.finished_at === "") {
+    return { pass: false, reason: "DOGFOOD_INVALID_TIMESTAMP", detail: `Latest record has invalid finished_at timestamp (run: ${surfaceEntry.run_id})` };
+  }
   const finishedAt = new Date(surfaceEntry.finished_at);
+  if (!Number.isFinite(finishedAt.getTime())) {
+    return { pass: false, reason: "DOGFOOD_INVALID_TIMESTAMP", detail: `Latest record has invalid finished_at timestamp (run: ${surfaceEntry.run_id})` };
+  }
+  const maxDays = Number.isFinite(freshnessDays) && freshnessDays >= 0 ? freshnessDays : DEFAULT_FRESHNESS_DAYS;
   const now = new Date();
   const ageMs = now - finishedAt;
   const ageDays = Math.floor(ageMs / (1000 * 60 * 60 * 24));
-  if (ageDays > freshnessDays) {
-    return { pass: false, reason: "DOGFOOD_STALE", detail: `Latest dogfood is ${ageDays} days old (limit: ${freshnessDays} days, run: ${surfaceEntry.run_id})` };
+  if (ageDays > maxDays) {
+    return { pass: false, reason: "DOGFOOD_STALE", detail: `Latest dogfood is ${ageDays} days old (limit: ${maxDays} days, run: ${surfaceEntry.run_id})` };
   }
 
   return { pass: true, run_id: surfaceEntry.run_id, ageDays };
@@ -399,7 +409,10 @@ function summarizeFrontDoor(scorecard) {
   for (const s of FRONT_DOOR_SEVERITIES) bySeverity[s] = 0;
   const counts = scorecard?.counts?.bySeverity;
   if (counts && typeof counts === "object") {
-    for (const s of FRONT_DOOR_SEVERITIES) bySeverity[s] = counts[s] ?? 0;
+    for (const s of FRONT_DOOR_SEVERITIES) {
+      const v = Object.hasOwn(counts, s) ? counts[s] : 0;
+      bySeverity[s] = typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0;
+    }
   } else {
     for (const f of findings) {
       if (f && Object.prototype.hasOwnProperty.call(bySeverity, f.severity)) bySeverity[f.severity] += 1;
@@ -407,14 +420,18 @@ function summarizeFrontDoor(scorecard) {
   }
 
   const topFindings = findings.filter((f) => f && FRONT_DOOR_GATE_FAIL.has(f.severity)).slice(0, 5);
-  const failing = scorecard?.gate?.failing ?? findings.filter((f) => f && FRONT_DOOR_GATE_FAIL.has(f.severity)).length;
+  const derivedFailing = findings.filter((f) => f && FRONT_DOOR_GATE_FAIL.has(f.severity)).length;
+  const rawFailing = scorecard?.gate?.failing;
+  const failing = typeof rawFailing === "number" && Number.isFinite(rawFailing) && rawFailing >= 0 ? rawFailing : derivedFailing;
   const pass = scorecard?.gate ? scorecard.gate.pass === true : failing === 0;
-  const total = scorecard?.counts?.total ?? findings.length;
+  const rawTotal = scorecard?.counts?.total;
+  const total = typeof rawTotal === "number" && Number.isFinite(rawTotal) && rawTotal >= 0 ? rawTotal : findings.length;
   const reason =
-    scorecard?.gate?.reason ??
-    (pass
-      ? "No contradicted, unbacked, or stale claims."
-      : `${failing} gate-failing finding(s): the front door makes claims the repo does not back.`);
+    typeof scorecard?.gate?.reason === "string"
+      ? scorecard.gate.reason
+      : (pass
+        ? "No contradicted, unbacked, or stale claims."
+        : `${failing} gate-failing finding(s): the front door makes claims the repo does not back.`);
 
   return { pass, failing, total, bySeverity, reason, topFindings };
 }
@@ -571,9 +588,13 @@ function expandWorkspaceGlob(root, pattern) {
 function workspaceGlobs(root) {
   const globs = [];
   const rootPkg = readJsonSafe(join(root, "package.json"));
-  if (rootPkg?.workspaces) {
-    const ws = Array.isArray(rootPkg.workspaces) ? rootPkg.workspaces : (rootPkg.workspaces.packages || []);
-    globs.push(...ws);
+  if (rootPkg?.workspaces && typeof rootPkg.workspaces === "object") {
+    const ws = Array.isArray(rootPkg.workspaces)
+      ? rootPkg.workspaces
+      : (Array.isArray(rootPkg.workspaces.packages) ? rootPkg.workspaces.packages : []);
+    for (const g of ws) {
+      if (typeof g === "string" && g.trim()) globs.push(g);
+    }
   }
   const pnpmWs = join(root, "pnpm-workspace.yaml");
   if (existsSync(pnpmWs)) {
@@ -606,14 +627,18 @@ function discoverPublishablePackages(root = CWD) {
   return pkgs;
 }
 
+function runNpm(args, opts) {
+  if (process.platform === "win32") {
+    return execFileSync("cmd.exe", ["/d", "/s", "/c", "npm", ...args], opts);
+  }
+  return execFileSync("npm", args, opts);
+}
+
 // Default packer: ask npm what the tarball WOULD contain. Read-only. Injectable
 // in tests so the unit suite never shells out.
 function defaultPackRunner(dir) {
-  // `shell: true` so `npm` resolves to npm.cmd on Windows — execFileSync cannot
-  // spawn a .cmd directly on current Node (EINVAL). Args are fixed literals with
-  // no injection surface; `dir` is passed via cwd, never interpolated.
-  const out = execFileSync("npm", ["pack", "--dry-run", "--json"], {
-    cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 120_000, shell: true,
+  const out = runNpm(["pack", "--dry-run", "--json"], {
+    cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 120_000,
   });
   const parsed = JSON.parse(out);
   return (parsed?.[0]?.files || []).map((f) => f.path);
@@ -633,8 +658,12 @@ function runPublishGate({ root = CWD, packRunner = defaultPackRunner } = {}) {
   for (const p of pkgs) {
     const issues = [];
     if (!p.pj.license) issues.push("package.json has no `license` field");
-    for (const entry of p.pj.files || []) {
-      const base = String(entry).replace(/\/+$/, "");
+    const filesEntries = Array.isArray(p.pj.files) ? p.pj.files : [];
+    for (const entry of filesEntries) {
+      if (typeof entry !== "string") continue;
+      const raw = entry.trim();
+      if (!raw || raw.startsWith("!")) continue;
+      const base = raw.replace(/\/+$/, "");
       if (!existsSync(join(p.dir, base))) issues.push(`files[] promises "${entry}" but it is not on disk`);
     }
     let files = null;
@@ -909,7 +938,9 @@ const PYPI_LOCKFILES = ["poetry.lock", "Pipfile.lock", "uv.lock", "pdm.lock"];
 
 function parseSemver(v) {
   const m = /^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(String(v ?? "").trim());
-  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+  if (!m) return null;
+  const parts = [Number(m[1]), Number(m[2]), Number(m[3])];
+  return parts.every((n) => Number.isSafeInteger(n)) ? parts : null;
 }
 function cmpSemver(a, b) {
   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] - b[i];
@@ -1134,11 +1165,16 @@ function checkThreatModel(root, { exists = (p) => existsSync(p), readFile = defa
   const loc = firstExisting(root, README_LOCATIONS, exists);
   if (!loc) return { id: "threat-model", status: "fail", detail: "no README to check for a trust/threat model" };
   const text = readFile(join(root, loc)) || "";
-  const m = THREATMODEL_HEADING_RE.exec(text);
-  if (!m) return { id: "threat-model", status: "fail", detail: `${loc} has no trust/threat-model section (A2: data touched, NOT touched, permissions)` };
-  const body = sectionBodyAfter(text, m.index, m[0].length);
-  if (body.length < 20) return { id: "threat-model", status: "fail", detail: `${loc} trust/threat-model heading has no substantive body` };
-  return { id: "threat-model", status: "pass", detail: `${loc} states a trust/threat model` };
+  const headingRe = new RegExp(THREATMODEL_HEADING_RE.source, "gim");
+  let sawHeading = false;
+  let m;
+  while ((m = headingRe.exec(text)) !== null) {
+    sawHeading = true;
+    const body = sectionBodyAfter(text, m.index, m[0].length);
+    if (body.length >= 20) return { id: "threat-model", status: "pass", detail: `${loc} states a trust/threat model` };
+  }
+  if (!sawHeading) return { id: "threat-model", status: "fail", detail: `${loc} has no trust/threat-model section (A2: data touched, NOT touched, permissions)` };
+  return { id: "threat-model", status: "fail", detail: `${loc} trust/threat-model heading has no substantive body` };
 }
 
 // Gate K core. Pure given its injectables; returns { status, checks }.
@@ -1265,9 +1301,12 @@ function checkProvenanceConfig(workflows) {
 
 // Outcome layer: the published tarball actually carries a provenance attestation.
 async function checkProvenancePublished(spec, fetchImpl = fetch) {
-  const at = spec.lastIndexOf("@");
-  const name = at > 0 ? spec.slice(0, at) : spec;
-  const wantVer = at > 0 ? spec.slice(at + 1) : null;
+  const s = String(spec ?? "").trim();
+  if (!s) return { id: "provenance-published", status: "fail", detail: "empty package spec" };
+  const at = s.lastIndexOf("@");
+  const name = at > 0 ? s.slice(0, at) : s;
+  const wantVer = at > 0 ? s.slice(at + 1) : null;
+  if (at > 0 && !wantVer) return { id: "provenance-published", status: "fail", detail: `missing version after '@' in ${s}` };
   const url = `https://registry.npmjs.org/${name.replace(/\//g, "%2f")}`;
   let doc;
   try {
@@ -1277,8 +1316,11 @@ async function checkProvenancePublished(spec, fetchImpl = fetch) {
   } catch (err) {
     return { id: "provenance-published", status: "skip", detail: `could not reach registry: ${err?.message || String(err)}` };
   }
-  const ver = wantVer || doc["dist-tags"]?.latest;
-  const dist = doc?.versions?.[ver]?.dist;
+  const ver = wantVer || doc?.["dist-tags"]?.latest;
+  const versions = doc?.versions;
+  const dist = ver && versions && typeof versions === "object" && Object.hasOwn(versions, ver)
+    ? versions[ver]?.dist
+    : null;
   if (!dist) return { id: "provenance-published", status: "fail", detail: `${name}@${ver} not found on registry` };
   return dist.attestations
     ? { id: "provenance-published", status: "pass", detail: `${name}@${ver} was published with a provenance attestation` }
@@ -1385,7 +1427,10 @@ const SEVERITY_ORDER = ["info", "low", "moderate", "high", "critical"];
 function countAtOrAbove(vulnMeta, level) {
   const li = Math.max(0, SEVERITY_ORDER.indexOf(level));
   let n = 0;
-  for (let i = li; i < SEVERITY_ORDER.length; i++) n += Number(vulnMeta?.[SEVERITY_ORDER[i]] || 0);
+  for (let i = li; i < SEVERITY_ORDER.length; i++) {
+    const v = Number(vulnMeta?.[SEVERITY_ORDER[i]]);
+    if (Number.isFinite(v) && v > 0) n += v;
+  }
   return n;
 }
 
@@ -1419,7 +1464,7 @@ function findNpmTrees(root, { maxDepth = 3 } = {}) {
 function defaultAuditRunner(dir) {
   let out = "";
   try {
-    out = execFileSync("npm", ["audit", "--json"], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 180_000, shell: true });
+    out = runNpm(["audit", "--json"], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 180_000 });
   } catch (err) {
     out = err.stdout || "";
   }
@@ -1526,7 +1571,10 @@ async function depsCommand() {
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--root" && args[i + 1]) { root = resolve(CWD, args[++i]); }
     else if (args[i] === "--level" && args[i + 1]) { level = args[++i]; }
-    else if (args[i] === "--github" && args[i + 1]) { const [o, r] = args[++i].split("/"); github = { owner: o, repo: r }; }
+    else if (args[i] === "--github" && args[i + 1]) {
+      const parts = args[++i].split("/");
+      if (parts[0] && parts[1]) github = { owner: parts[0], repo: parts[1] };
+    }
     else if (args[i] === "--no-alerts") { alerting = false; }
     else if (args[i] === "--publishable") { publishableOnly = true; }
     else if (args[i] === "--json") { json = true; }
@@ -1658,8 +1706,6 @@ ${DIM}https://github.com/mcp-tool-shop-org/shipcheck${RESET}
 
 // --- Main ---
 
-const command = process.argv[2] || "help";
-
 // Exports for testing
 export {
   evaluateDogfoodGate, fetchEnforcementMode, summarizeFrontDoor, runFrontDoorGate,
@@ -1671,46 +1717,59 @@ export {
   countAtOrAbove, findNpmTrees, runDepsGate,
 };
 
-switch (command) {
-  case "init":
-    initCommand();
-    break;
-  case "audit":
-    auditCommand();
-    break;
-  case "dogfood":
-    await dogfoodCommand();
-    break;
-  case "front-door":
-    await frontDoorCommand();
-    break;
-  case "pack":
-    packCommand();
-    break;
-  case "secrets":
-    secretsCommand();
-    break;
-  case "manifest":
-    manifestCommand();
-    break;
-  case "security-docs":
-    securityDocsCommand();
-    break;
-  case "ci":
-    await ciCommand();
-    break;
-  case "deps":
-    await depsCommand();
-    break;
-  case "--version":
-  case "-V":
-    log(`shipcheck ${PKG.version}`);
-    break;
-  case "help":
-  case "--help":
-  case "-h":
-    helpCommand();
-    break;
-  default:
-    fail("INPUT_UNKNOWN_COMMAND", `Unknown command: ${command}`, "Run 'shipcheck help' to see available commands");
+function isMainModule() {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return pathToFileURL(resolve(process.argv[1])).href === import.meta.url;
+  }
+}
+
+if (isMainModule()) {
+  const command = process.argv[2] || "help";
+
+  switch (command) {
+    case "init":
+      initCommand();
+      break;
+    case "audit":
+      auditCommand();
+      break;
+    case "dogfood":
+      await dogfoodCommand();
+      break;
+    case "front-door":
+      await frontDoorCommand();
+      break;
+    case "pack":
+      packCommand();
+      break;
+    case "secrets":
+      secretsCommand();
+      break;
+    case "manifest":
+      manifestCommand();
+      break;
+    case "security-docs":
+      securityDocsCommand();
+      break;
+    case "ci":
+      await ciCommand();
+      break;
+    case "deps":
+      await depsCommand();
+      break;
+    case "--version":
+    case "-V":
+      log(`shipcheck ${PKG.version}`);
+      break;
+    case "help":
+    case "--help":
+    case "-h":
+      helpCommand();
+      break;
+    default:
+      fail("INPUT_UNKNOWN_COMMAND", `Unknown command: ${command}`, "Run 'shipcheck help' to see available commands");
+  }
 }

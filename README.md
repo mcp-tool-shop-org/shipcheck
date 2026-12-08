@@ -9,6 +9,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License"></a>
   <a href="https://mcp-tool-shop-org.github.io/shipcheck/"><img src="https://img.shields.io/badge/Landing_Page-live-blue" alt="Landing Page"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/mcp-tool-shop-org/shipcheck"><img src="https://api.scorecard.dev/projects/github.com/mcp-tool-shop-org/shipcheck/badge" alt="OpenSSF Scorecard"></a>
 </p>
 
 <p align="center">

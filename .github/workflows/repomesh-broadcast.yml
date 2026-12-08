@@ -1,4 +1,4 @@
-# RepoMesh Broadcast — Release → Ledger PR
+# RepoMesh Broadcast — Release -> Ledger PR
 # Automatically broadcasts signed ReleasePublished events to the RepoMesh ledger.
 
 name: repomesh-broadcast
@@ -7,6 +7,12 @@ on:
   release:
     types: [published]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
 env:
   REPOMESH_KEY_ID: "ci-shipcheck-2026"
   REPOMESH_LEDGER_REPO: "mcp-tool-shop-org/repomesh"
@@ -14,17 +20,21 @@ env:
 jobs:
   broadcast:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 22
+          persist-credentials: false
 
-      - run: npm ci
-      - run: npm run build || true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm ci
 
       # Hash release artifacts
       - name: Hash artifacts
@@ -54,6 +64,7 @@ jobs:
           COMMIT: ${{ github.sha }}
           RUNNER_OS: ${{ runner.os }}
           RUNNER_ARCH: ${{ runner.arch }}
+          RUN_ID: ${{ github.run_id }}
         run: |
           cat > /tmp/repomesh/provenance.json << PROVEOF
           {
@@ -75,7 +86,7 @@ jobs:
                 "id": "https://github.com/actions/runner/${RUNNER_OS}/${RUNNER_ARCH}"
               },
               "metadata": {
-                "invocationId": "https://github.com/${REPO_ID}/actions/runs/${{ github.run_id }}",
+                "invocationId": "https://github.com/${REPO_ID}/actions/runs/${RUN_ID}",
                 "startedOn": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
               }
             }
@@ -88,8 +99,8 @@ jobs:
       - name: Upload attestation assets
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.ref_name }}
         run: |
-          VERSION="${{ github.ref_name }}"
           gh release upload "$VERSION" /tmp/repomesh/sbom.json --clobber 2>/dev/null || echo "SBOM upload skipped"
           gh release upload "$VERSION" /tmp/repomesh/provenance.json --clobber 2>/dev/null || echo "Provenance upload skipped"
 
@@ -193,15 +204,17 @@ jobs:
       - name: Append to ledger via PR
         env:
           GH_TOKEN: ${{ secrets.REPOMESH_LEDGER_TOKEN }}
+          REPO_ID: ${{ github.repository }}
+          REPO_SLUG: ${{ github.event.repository.name }}
+          VERSION: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
         run: |
-          REPO_SLUG="${{ github.event.repository.name }}"
-          VERSION="${{ github.ref_name }}"
           BRANCH="event/${REPO_SLUG}/${VERSION}"
 
-          gh repo clone "${{ env.REPOMESH_LEDGER_REPO }}" /tmp/repomesh-ledger -- --depth 1
+          gh repo clone "${REPOMESH_LEDGER_REPO}" /tmp/repomesh-ledger -- --depth 1
           cd /tmp/repomesh-ledger
 
-          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${{ env.REPOMESH_LEDGER_REPO }}.git"
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${REPOMESH_LEDGER_REPO}.git"
           git config user.name "repomesh-bot"
           git config user.email "repomesh-bot@users.noreply.github.com"
           git checkout -b "$BRANCH"
@@ -210,19 +223,19 @@ jobs:
           printf '\n' >> ledger/events/events.jsonl
 
           git add ledger/events/events.jsonl
-          git commit -m "event: ${{ github.repository }}@${VERSION}"
+          git commit -m "event: ${REPO_ID}@${VERSION}"
           git push origin "$BRANCH"
 
           gh pr create \
-            --repo "${{ env.REPOMESH_LEDGER_REPO }}" \
+            --repo "${REPOMESH_LEDGER_REPO}" \
             --head "$BRANCH" \
-            --title "event: ${{ github.repository }}@${VERSION}" \
-            --body "$(cat <<'EOF'
+            --title "event: ${REPO_ID}@${VERSION}" \
+            --body "$(cat <<EOF
           ## RepoMesh Broadcast
 
-          **Repo:** ${{ github.repository }}
-          **Version:** ${{ github.ref_name }}
-          **Commit:** ${{ github.sha }}
+          **Repo:** ${REPO_ID}
+          **Version:** ${VERSION}
+          **Commit:** ${COMMIT}
           **Type:** ReleasePublished
 
           Automated event from release workflow. Ledger CI will verify schema, signature, and append-only rules.
