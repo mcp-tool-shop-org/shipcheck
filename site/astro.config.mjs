@@ -10,11 +10,15 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'Shipcheck',
-      description: 'Shipcheck handbook',
+      description: 'Shipcheck handbook — product standards and release gates for MCP Tool Shop',
       social: [
         { icon: 'github', label: 'GitHub', href: 'https://github.com/mcp-tool-shop-org/shipcheck' },
       ],
+      components: {
+        Search: './src/components/Search.astro',
+      },
       sidebar: [
+        { label: '← Shipcheck Home', link: '/' },
         {
           label: 'Handbook',
           items: [{ autogenerate: { directory: 'handbook' } }],
