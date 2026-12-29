@@ -32,7 +32,7 @@
     "fileCounts": {
       "added": 0,
       "assigned": 0,
-      "changed": 6,
+      "changed": 3,
       "moved": 0,
       "parts": 2,
       "removed": 0,
@@ -41,13 +41,13 @@
     "items": [
       {
         "kind": "counts",
-        "sentence": "Nothing structural changed since 2026-12-29; 6 files changed content.",
+        "sentence": "Nothing structural changed since 2026-12-29; 3 files changed content.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "e6743053e28987c027db624b5a73b197a529ed5a",
-      "generatedAt": "2026-12-29T21:31:51.726Z"
+      "commit": "856f301457843b3725eec12340ac7da2675cc275",
+      "generatedAt": "2026-12-29T21:34:59.480Z"
     },
     "unchanged": true
   },
@@ -57,7 +57,7 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 0 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 1,
-  "commit": "856f301457843b3725eec12340ac7da2675cc275",
+  "commit": "fa4a783365a411627661472f0806b8cb1edeedcc",
   "defaultBranch": "main",
   "derived": "10 parts, mostly Markdown (80 files); code in JavaScript (7), Astro (2), CSS (2) and TypeScript (2). Work enters through 6 doors; CI and Release each reach 2 parts, and CI is followed because a pull request goes through it. It publishes to npm. It deploys a site to GitHub Pages. People run shipcheck.",
   "doors": [
@@ -277,14 +277,14 @@
   ],
   "engine": "1.28.0",
   "generated": [],
-  "generatedAt": "2026-12-29T21:34:59.480Z",
+  "generatedAt": "2026-12-29T22:37:08.093Z",
   "limits": [
     "1 write and 2 reads use paths built at run time and are not named here.",
     "4 writes and 31 reads go to the directory the command is run in, not to this repository.",
     "20 reads go to a path their caller passes, not to this repository.",
     "3 writes go to a temporary directory, not to this repository.",
     "1 read goes to the directory the command is run in or a path its caller passes, not to this repository.",
-    "3 commands are built at run time and not followed, 1 of them in tests.",
+    "2 commands are built at run time and not followed, 1 of them in tests.",
     "Statistics confidence is low: fewer than 25 source files reach 10 revisions in the window."
   ],
   "mainDoor": ".github/workflows/ci.yml",

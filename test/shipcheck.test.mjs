@@ -475,21 +475,48 @@ describe("pack command (Gate H)", () => {
     writeFileSync(join(tmp, "package.json"), JSON.stringify({ name: "root", private: true, workspaces: globs }));
   }
 
-  it("passes when every publishable package tarball has README + LICENSE", () => {
+  it("bounds both pack gates and preserves ordered failures", async () => {
+    rootWorkspaces(["packages/*"]);
+    for (let i = 0; i < 8; i++) {
+      makePkg("packages/p" + i, { name: "p" + i, version: "1.0.0", license: "MIT" });
+    }
+    for (const gate of [runPublishGate, runSecretsGate]) {
+      for (const concurrency of [1, 2]) {
+        let active = 0, peak = 0, calls = 0;
+        const runner = async () => {
+          const index = calls++;
+          peak = Math.max(++active, peak);
+          if (index % 2 === 0) await new Promise(resolve => setImmediate(resolve));
+          active--;
+          if (index <= 1) throw new Error("unavailable");
+          return ["README.md", "LICENSE"];
+        };
+        const result = await gate({ root: tmp, concurrency, packRunner: runner, listFiles: runner, readFile: () => "ok" });
+        assert.equal(result.status, "fail");
+        assert.equal(calls, 8);
+        assert.equal(peak, concurrency);
+        assert.deepEqual((result.errors ?? result.findings).map(f => f.name), ["p0", "p1"]);
+        console.log("PROOF", gate.name, "calls", calls, "peak", peak);
+      }
+    }
+    await assert.rejects(defaultPackRunner(tmp, { runner: async () => { throw new Error("diagnostic"); } }), /valid file list/);
+  });
+
+  it("passes when every publishable package tarball has README + LICENSE", async () => {
     makePkg("packages/a", { name: "@x/a", version: "1.0.0", license: "MIT", files: ["README.md", "LICENSE"] }, ["README.md", "LICENSE"]);
     rootWorkspaces(["packages/*"]);
     const packRunner = () => ["package/package.json", "package/README.md", "package/LICENSE"];
-    const result = runPublishGate({ root: tmp, packRunner });
+    const result = await runPublishGate({ root: tmp, packRunner });
     assert.equal(result.status, "pass");
     assert.equal(result.checked, 1);
     assert.equal(result.findings.length, 0);
   });
 
-  it("FAILS a package whose tarball is missing the README (the storyboard-os defect)", () => {
+  it("FAILS a package whose tarball is missing the README (the storyboard-os defect)", async () => {
     makePkg("packages/a", { name: "@x/a", version: "1.0.0", license: "MIT", files: ["README.md", "LICENSE"] }, ["LICENSE"]);
     rootWorkspaces(["packages/*"]);
     const packRunner = () => ["package/package.json", "package/LICENSE"];
-    const result = runPublishGate({ root: tmp, packRunner });
+    const result = await runPublishGate({ root: tmp, packRunner });
     assert.equal(result.status, "fail");
     assert.equal(result.findings.length, 1);
     assert.equal(result.findings[0].name, "@x/a");
@@ -497,27 +524,27 @@ describe("pack command (Gate H)", () => {
     assert.ok(result.findings[0].issues.some((i) => /files\[\] promises "README\.md"/.test(i)));
   });
 
-  it("FAILS a package whose tarball is missing the LICENSE (all six storyboard-os packages)", () => {
+  it("FAILS a package whose tarball is missing the LICENSE (all six storyboard-os packages)", async () => {
     makePkg("packages/a", { name: "@x/a", version: "1.0.0", license: "MIT", files: ["README.md", "LICENSE"] }, ["README.md"]);
     rootWorkspaces(["packages/*"]);
     const packRunner = () => ["package/README.md"];
-    const result = runPublishGate({ root: tmp, packRunner });
+    const result = await runPublishGate({ root: tmp, packRunner });
     assert.equal(result.status, "fail");
     assert.ok(result.findings[0].issues.some((i) => /tarball contains no LICENSE/i.test(i)));
   });
 
-  it("FAILS a package with no license field", () => {
+  it("FAILS a package with no license field", async () => {
     makePkg("packages/a", { name: "@x/a", version: "1.0.0", files: ["README.md", "LICENSE"] }, ["README.md", "LICENSE"]);
     rootWorkspaces(["packages/*"]);
-    const result = runPublishGate({ root: tmp, packRunner: () => ["package/README.md", "package/LICENSE"] });
+    const result = await runPublishGate({ root: tmp, packRunner: () => ["package/README.md", "package/LICENSE"] });
     assert.equal(result.status, "fail");
     assert.ok(result.findings[0].issues.some((i) => /no `license` field/.test(i)));
   });
 
-  it("excludes private packages; skips when nothing is publishable", () => {
+  it("excludes private packages; skips when nothing is publishable", async () => {
     makePkg("packages/priv", { name: "@x/priv", version: "1.0.0", private: true }, []);
     rootWorkspaces(["packages/*"]);
-    const result = runPublishGate({ root: tmp, packRunner: () => [] });
+    const result = await runPublishGate({ root: tmp, packRunner: () => [] });
     assert.equal(result.status, "skip");
     assert.equal(result.checked, 0);
   });
@@ -618,7 +645,7 @@ describe("pack command (Gate H)", () => {
     assert.deepEqual(parsed.findings, []);
   });
 
-  it("security (cd912790): runPublishGate rejects files[] entries escaping package dir", () => {
+  it("security (cd912790): runPublishGate rejects files[] entries escaping package dir", async () => {
     const wsRoot = join(tmp, "files-escape");
     const pkgDir = join(wsRoot, "packages", "a");
     mkdirSync(pkgDir, { recursive: true });
@@ -633,7 +660,7 @@ describe("pack command (Gate H)", () => {
     writeFileSync(join(pkgDir, "README.md"), "# ok");
     writeFileSync(join(pkgDir, "LICENSE"), "MIT");
 
-    const result = runPublishGate({
+    const result = await runPublishGate({
       root: wsRoot,
       packRunner: () => ["package/package.json", "package/README.md", "package/LICENSE"],
     });
@@ -717,21 +744,21 @@ describe("scanTextForSecrets (Gate I unit + RED meta)", () => {
 });
 
 describe("runSecretsGate (Gate I core)", () => {
-  it("passes when every published file is clean (GREEN)", () => {
+  it("passes when every published file is clean (GREEN)", async () => {
     const discover = () => [{ dir: "/pkg", name: "@x/clean", pj: {} }];
     const listFiles = () => ["index.js", "README.md"];
     const readFile = (_dir, rel) => (rel === "index.js" ? "export const x = 1;" : "# readme");
-    const result = runSecretsGate({ discover, listFiles, readFile });
+    const result = await runSecretsGate({ discover, listFiles, readFile });
     assert.equal(result.status, "pass");
     assert.equal(result.filesScanned, 2);
     assert.equal(result.findings.length, 0);
   });
 
-  it("RED meta: goes RED when a published file carries a secret", () => {
+  it("RED meta: goes RED when a published file carries a secret", async () => {
     const discover = () => [{ dir: "/pkg", name: "@x/leaky", pj: {} }];
     const listFiles = () => ["index.js"];
     const readFile = () => `export const AWS_KEY = "${FAKE.aws}";`;
-    const result = runSecretsGate({ discover, listFiles, readFile });
+    const result = await runSecretsGate({ discover, listFiles, readFile });
     assert.equal(result.status, "fail");
     assert.equal(result.findings.length, 1);
     assert.equal(result.findings[0].name, "@x/leaky");
@@ -740,17 +767,17 @@ describe("runSecretsGate (Gate I core)", () => {
     assert.ok(!JSON.stringify(result).includes(FAKE.aws), "gate result must never carry the raw secret");
   });
 
-  it("fails when the publish surface cannot be listed (can't certify clean)", () => {
+  it("fails when the publish surface cannot be listed (can't certify clean)", async () => {
     const discover = () => [{ dir: "/pkg", name: "@x/broken", pj: {} }];
     const listFiles = () => { throw new Error("npm pack blew up"); };
-    const result = runSecretsGate({ discover, listFiles });
+    const result = await runSecretsGate({ discover, listFiles });
     assert.equal(result.status, "fail");
     assert.equal(result.errors.length, 1);
     assert.equal(result.errors[0].name, "@x/broken");
   });
 
-  it("skips when there are no publishable packages", () => {
-    const result = runSecretsGate({ discover: () => [] });
+  it("skips when there are no publishable packages", async () => {
+    const result = await runSecretsGate({ discover: () => [] });
     assert.equal(result.status, "skip");
   });
 });
@@ -1507,11 +1534,11 @@ describe("security (3b76a197): npm audit & child process env/npmrc isolation", (
     }
   });
 
-  it("defaultPackRunner sanitizes child env, pins registry, isolates npmrc, and cleans up stage dir", () => {
+  it("defaultPackRunner sanitizes child env, pins registry, isolates npmrc, and cleans up stage dir", async () => {
     let seenArgs = null;
     let seenOpts = null;
     let stageDirExistsDuringCall = false;
-    const files = defaultPackRunner(tmp, {
+    const files = await defaultPackRunner(tmp, {
       sourceEnv: {
         PATH: process.env.PATH,
         GITHUB_TOKEN: "synthetic-gh-placeholder",

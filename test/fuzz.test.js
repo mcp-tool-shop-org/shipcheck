@@ -217,14 +217,14 @@ describe("property-based fuzz tests (fast-check)", () => {
     );
   });
 
-  it("runPublishGate and discoverPublishablePackages tolerate malformed workspaces and files[]", () => {
+  it("runPublishGate and discoverPublishablePackages tolerate malformed workspaces and files[]", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "shipcheck-fuzz-pub-"));
     try {
-      fc.assert(
-        fc.property(
+      await fc.assert(
+        fc.asyncProperty(
           fc.oneof(fc.constant("packages/*"), fc.integer(), fc.constant({ packages: "bad" }), fc.constant(["packages/*"])),
           fc.oneof(fc.constant("!test/**"), fc.constant(["README.md", "!ignored/**"]), fc.constant("dist"), fc.constant(123)),
-          (workspacesVal, filesVal) => {
+          async (workspacesVal, filesVal) => {
             const sub = mkdtempSync(join(tmp, "case-"));
             try {
               writeFileSync(join(sub, "package.json"), JSON.stringify({
@@ -238,7 +238,7 @@ describe("property-based fuzz tests (fast-check)", () => {
               writeFileSync(join(sub, "LICENSE"), "MIT");
               const pkgs = discoverPublishablePackages(sub);
               assert.ok(Array.isArray(pkgs));
-              const res = runPublishGate({
+              const res = await runPublishGate({
                 root: sub,
                 packRunner: () => ["package.json", "README.md", "LICENSE"],
               });
@@ -411,7 +411,7 @@ describe("property-based fuzz tests (fast-check)", () => {
           });
           assert.ok(["pass", "fail", "skip"].includes(c.status));
 
-          const s = runSecretsGate({
+          const s = await runSecretsGate({
             root: "/fuzz",
             discover: () => (hasPkg ? [{ dir: "/fuzz", name: "@x/fuzz", pj: {} }] : []),
             listFiles: () => ["index.js"],

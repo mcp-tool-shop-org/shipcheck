@@ -778,13 +778,6 @@ function createIsolatedNpmContext(prefix, { registry = DEFAULT_NPM_REGISTRY, sou
   };
 }
 
-function runNpm(args, opts) {
-  if (process.platform === "win32") {
-    return execFileSync("cmd.exe", ["/d", "/s", "/c", "npm", ...args], opts);
-  }
-  return execFileSync("npm", args, opts);
-}
-
 function runNpmAsync(args, opts) {
   const fullOpts = { maxBuffer: 10 * 1024 * 1024, ...opts };
   if (process.platform === "win32") {
@@ -796,10 +789,10 @@ function runNpmAsync(args, opts) {
 // Default packer: ask npm what the tarball WOULD contain. Read-only. Injectable
 // in tests so the unit suite never shells out. Runs with a sanitized allowlisted env
 // and isolated empty user/global npmrc files so parent tokens never reach the child process.
-function defaultPackRunner(dir, { sourceEnv = process.env, runner = runNpm } = {}) {
+async function defaultPackRunner(dir, { sourceEnv = process.env, runner = runNpmAsync } = {}) {
   const ctx = createIsolatedNpmContext("shipcheck-pack-", { sourceEnv });
   try {
-    const out = runner(
+    const out = await runner(
       ["pack", "--dry-run", "--json", "--ignore-scripts", `--registry=${ctx.registry}`],
       {
         cwd: dir,
@@ -809,15 +802,37 @@ function defaultPackRunner(dir, { sourceEnv = process.env, runner = runNpm } = {
         env: ctx.env,
       },
     );
-    const parsed = JSON.parse(out);
+    const parsed = JSON.parse(typeof out === "string" ? out : out.stdout);
     return (parsed?.[0]?.files || []).map((f) => f.path);
+  } catch {
+    // execFile errors may include local paths and npm diagnostic output.
+    throw new Error("npm pack did not return a valid file list");
   } finally {
     ctx.cleanup();
   }
 }
 
+// Keep package order stable even when subprocesses finish out of order.
+async function packPackages(pkgs, runner, concurrency) {
+  const results = new Array(pkgs.length);
+  const limit = Number.isFinite(concurrency) ? Math.floor(concurrency) : 2;
+  const count = Math.max(1, Math.min(limit, pkgs.length, 4));
+  let next = 0;
+  await Promise.all(Array.from({ length: count }, async () => {
+    while (next < pkgs.length) {
+      const index = next++;
+      try {
+        results[index] = { files: await runner(pkgs[index].dir) };
+      } catch (err) {
+        results[index] = { error: err?.message || String(err) };
+      }
+    }
+  }));
+  return results;
+}
+
 // Gate H core. Pure given `packRunner`; returns { status, checked, findings }.
-function runPublishGate({ root = CWD, packRunner = defaultPackRunner } = {}) {
+async function runPublishGate({ root = CWD, concurrency = 2, packRunner = defaultPackRunner } = {}) {
   const pkgs = discoverPublishablePackages(root);
   if (pkgs.length === 0) {
     return { status: "skip", reason: "no publishable packages found", checked: 0, findings: [] };
@@ -827,7 +842,9 @@ function runPublishGate({ root = CWD, packRunner = defaultPackRunner } = {}) {
   const hasLicense = (files) => files.some((f) => /(^|\/)licen[cs]e(\.[^/]+)?$/i.test(f));
 
   const findings = [];
-  for (const p of pkgs) {
+  const packed = await packPackages(pkgs, packRunner, concurrency);
+  for (const [index, p] of pkgs.entries()) {
+    const { files, error } = packed[index];
     const issues = [];
     if (!p.pj.license) issues.push("package.json has no `license` field");
     const filesEntries = Array.isArray(p.pj.files) ? p.pj.files : [];
@@ -843,9 +860,7 @@ function runPublishGate({ root = CWD, packRunner = defaultPackRunner } = {}) {
       }
       if (!existsSync(target)) issues.push(`files[] promises "${entry}" but it is not on disk`);
     }
-    let files = null;
-    try { files = packRunner(p.dir); }
-    catch (err) { issues.push(`npm pack failed: ${err?.message || String(err)}`); }
+    if (error !== undefined) issues.push(`npm pack failed: ${error}`);
     if (files) {
       if (!hasReadme(files)) issues.push("published tarball contains no README");
       if (!hasLicense(files)) issues.push("published tarball contains no LICENSE");
@@ -878,7 +893,7 @@ function renderPublishResult(result) {
   log("");
 }
 
-function packCommand() {
+async function packCommand() {
   const args = process.argv.slice(3);
   let root = CWD;
   let json = false;
@@ -888,7 +903,7 @@ function packCommand() {
   }
 
   if (!json) log(`\n${BOLD}shipcheck pack${RESET}\n`);
-  const result = runPublishGate({ root });
+  const result = await runPublishGate({ root });
 
   if (json) {
     log(JSON.stringify(result));
@@ -1000,7 +1015,7 @@ function defaultSecretFileReader(pkgDir, relPath) {
 }
 
 // Gate I core. Pure given `listFiles` + `readFile`; returns { status, checked, filesScanned, findings, errors }.
-function runSecretsGate({ root = CWD, discover = discoverPublishablePackages, listFiles = defaultPackRunner, readFile = defaultSecretFileReader } = {}) {
+async function runSecretsGate({ root = CWD, concurrency = 2, discover = discoverPublishablePackages, listFiles = defaultPackRunner, readFile = defaultSecretFileReader } = {}) {
   const pkgs = discover(root);
   if (pkgs.length === 0) {
     return { status: "skip", reason: "no publishable packages found", checked: 0, filesScanned: 0, findings: [], errors: [] };
@@ -1010,13 +1025,12 @@ function runSecretsGate({ root = CWD, discover = discoverPublishablePackages, li
   const errors = [];
   let filesScanned = 0;
 
-  for (const p of pkgs) {
-    let files;
-    try {
-      files = listFiles(p.dir);
-    } catch (err) {
+  const packed = await packPackages(pkgs, listFiles, concurrency);
+  for (const [index, p] of pkgs.entries()) {
+    const { files, error } = packed[index];
+    if (error !== undefined) {
       // Can't compute the publish surface → we cannot certify "no secrets ship". Fail loudly.
-      errors.push({ name: p.name, dir: p.dir, detail: `could not list published files: ${err?.message || String(err)}` });
+      errors.push({ name: p.name, dir: p.dir, detail: `could not list published files: ${error}` });
       continue;
     }
     for (const rel of files) {
@@ -1060,7 +1074,7 @@ function renderSecretsResult(result) {
   log("");
 }
 
-function secretsCommand() {
+async function secretsCommand() {
   const args = process.argv.slice(3);
   let root = CWD;
   let json = false;
@@ -1070,7 +1084,7 @@ function secretsCommand() {
   }
 
   if (!json) log(`\n${BOLD}shipcheck secrets${RESET}\n`);
-  const result = runSecretsGate({ root });
+  const result = await runSecretsGate({ root });
 
   if (json) {
     log(JSON.stringify(result));
@@ -2033,10 +2047,10 @@ if (isMainModule()) {
       await frontDoorCommand();
       break;
     case "pack":
-      packCommand();
+      await packCommand();
       break;
     case "secrets":
-      secretsCommand();
+      await secretsCommand();
       break;
     case "manifest":
       manifestCommand();
