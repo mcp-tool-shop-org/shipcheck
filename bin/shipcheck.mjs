@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
-import { readFileSync, readdirSync, writeFileSync, existsSync, copyFileSync, statSync, realpathSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync, existsSync, copyFileSync, statSync, realpathSync, mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { join, resolve, dirname, basename, extname, relative, isAbsolute, sep } from "node:path";
+import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { execFileSync, execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -671,6 +672,112 @@ function discoverPublishablePackages(root = CWD) {
   return pkgs;
 }
 
+const DEFAULT_NPM_REGISTRY = "https://registry.npmjs.org";
+const AUDIT_LOCKFILES = ["package-lock.json", "npm-shrinkwrap.json"];
+
+// Explicit minimal allowlist for child processes (npm / git) run against potentially
+// untrusted repositories. Strictly excludes all secret/token/auth/cloud/proxy env vars
+// and every npm_config_* override so untrusted .npmrc or env inheritance cannot leak secrets.
+const SANITIZED_ENV_ALLOWLIST = new Set([
+  "PATH",
+  "PATHEXT",
+  "COMSPEC",
+  "SYSTEMROOT",
+  "WINDIR",
+  "SYSTEMDRIVE",
+  "OS",
+  "PROGRAMFILES",
+  "PROGRAMFILES(X86)",
+  "PROGRAMW6432",
+  "COMMONPROGRAMFILES",
+  "COMMONPROGRAMFILES(X86)",
+  "PROGRAMDATA",
+  "HOME",
+  "USERPROFILE",
+  "HOMEDRIVE",
+  "HOMEPATH",
+  "APPDATA",
+  "LOCALAPPDATA",
+  "TEMP",
+  "TMP",
+  "TMPDIR",
+  "LANG",
+  "LC_ALL",
+  "LC_CTYPE",
+  "TZ",
+  "TERM",
+  "NO_COLOR",
+  "CI",
+]);
+
+function buildSanitizedChildEnv(sourceEnv = process.env, extra = {}) {
+  const env = {};
+  const seen = new Set();
+  const extraUpper = new Set(
+    Object.entries(extra || {})
+      .filter(([, value]) => value !== undefined)
+      .map(([key]) => key.toUpperCase()),
+  );
+  for (const [key, value] of Object.entries(sourceEnv || {})) {
+    if (value === undefined) continue;
+    const upper = key.toUpperCase();
+    if (upper.startsWith("NPM_CONFIG_")) continue;
+    if (!SANITIZED_ENV_ALLOWLIST.has(upper)) continue;
+    if (seen.has(upper) || extraUpper.has(upper)) continue;
+    seen.add(upper);
+    env[key] = String(value);
+  }
+  for (const [key, value] of Object.entries(extra || {})) {
+    if (value === undefined) continue;
+    env[key] = String(value);
+  }
+  return env;
+}
+
+function isValidRegistryUrl(registry) {
+  if (typeof registry !== "string" || !registry || /[\s"'`;&|<>^$%]/.test(registry)) return false;
+  try {
+    const parsed = new URL(registry);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+function createIsolatedNpmContext(prefix, { registry = DEFAULT_NPM_REGISTRY, sourceEnv = process.env, extraEnv = {} } = {}) {
+  if (!isValidRegistryUrl(registry)) {
+    throw new TypeError(`Invalid npm registry URL: ${registry}`);
+  }
+  const stageDir = mkdtempSync(join(tmpdir(), prefix));
+  // Distinct empty files avoid npm >=11 double-loading errors when userconfig === globalconfig.
+  const userconfig = join(stageDir, "user.npmrc");
+  const globalconfig = join(stageDir, "global.npmrc");
+  const cacheDir = join(stageDir, "cache");
+  writeFileSync(userconfig, "", "utf8");
+  writeFileSync(globalconfig, "", "utf8");
+  mkdirSync(cacheDir, { recursive: true });
+  const env = buildSanitizedChildEnv(sourceEnv, {
+    npm_config_registry: registry,
+    npm_config_userconfig: userconfig,
+    npm_config_globalconfig: globalconfig,
+    npm_config_cache: cacheDir,
+    npm_config_ignore_scripts: "true",
+    npm_config_fund: "false",
+    npm_config_update_notifier: "false",
+    ...extraEnv,
+  });
+  return {
+    stageDir,
+    registry,
+    env,
+    cleanup() {
+      try {
+        rmSync(stageDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+      } catch {}
+    },
+  };
+}
+
 function runNpm(args, opts) {
   if (process.platform === "win32") {
     return execFileSync("cmd.exe", ["/d", "/s", "/c", "npm", ...args], opts);
@@ -687,17 +794,26 @@ function runNpmAsync(args, opts) {
 }
 
 // Default packer: ask npm what the tarball WOULD contain. Read-only. Injectable
-// in tests so the unit suite never shells out.
-function defaultPackRunner(dir) {
-  const out = runNpm(["pack", "--dry-run", "--json", "--ignore-scripts"], {
-    cwd: dir,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"],
-    timeout: 120_000,
-    env: { ...process.env, npm_config_ignore_scripts: "true" },
-  });
-  const parsed = JSON.parse(out);
-  return (parsed?.[0]?.files || []).map((f) => f.path);
+// in tests so the unit suite never shells out. Runs with a sanitized allowlisted env
+// and isolated empty user/global npmrc files so parent tokens never reach the child process.
+function defaultPackRunner(dir, { sourceEnv = process.env, runner = runNpm } = {}) {
+  const ctx = createIsolatedNpmContext("shipcheck-pack-", { sourceEnv });
+  try {
+    const out = runner(
+      ["pack", "--dry-run", "--json", "--ignore-scripts", `--registry=${ctx.registry}`],
+      {
+        cwd: dir,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: 120_000,
+        env: ctx.env,
+      },
+    );
+    const parsed = JSON.parse(out);
+    return (parsed?.[0]?.files || []).map((f) => f.path);
+  } finally {
+    ctx.cleanup();
+  }
 }
 
 // Gate H core. Pure given `packRunner`; returns { status, checked, findings }.
@@ -1026,7 +1142,11 @@ function defaultReadPyproject(root = CWD) {
 function defaultListTags(root = CWD) {
   try {
     const out = execFileSync("git", ["tag", "--list"], {
-      cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 10_000,
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 10_000,
+      env: buildSanitizedChildEnv(process.env, { GIT_TERMINAL_PROMPT: "0" }),
     });
     return out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
   } catch {
@@ -1530,19 +1650,61 @@ function findNpmTrees(root, { maxDepth = 3 } = {}) {
   return trees;
 }
 
+function copyFileIfContained(srcDir, fileName, destDir) {
+  const srcPath = join(srcDir, fileName);
+  if (!existsSync(srcPath) || !isWithinDir(srcDir, srcPath)) return false;
+  let st;
+  try { st = statSync(srcPath); } catch { return false; }
+  if (!st.isFile()) return false;
+  copyFileSync(srcPath, join(destDir, fileName));
+  return true;
+}
+
 // Default audit runner: `npm audit --json` reads the lockfile (no install needed) and
 // EXITS NON-ZERO when vulns exist — so its JSON arrives on stdout even as npm "fails".
-async function defaultAuditRunner(dir) {
-  let out = "";
+// Runs inside an isolated temporary staging directory containing ONLY package.json and
+// the npm lockfile (never the target repo's .npmrc), with an allowlisted child env,
+// empty user/global npmrc files, and an explicitly pinned registry.
+async function defaultAuditRunner(dir, {
+  registry = DEFAULT_NPM_REGISTRY,
+  sourceEnv = process.env,
+  runner = runNpmAsync,
+} = {}) {
+  const ctx = createIsolatedNpmContext("shipcheck-audit-", {
+    registry,
+    sourceEnv,
+    extraEnv: { npm_config_audit: "true" },
+  });
   try {
-    const res = await runNpmAsync(["audit", "--json"], {
-      cwd: dir, encoding: "utf8", timeout: 180_000, maxBuffer: 10 * 1024 * 1024,
-    });
-    out = res.stdout || "";
-  } catch (err) {
-    out = err?.stdout || "";
+    const workDir = join(ctx.stageDir, "work");
+    mkdirSync(workDir, { recursive: true });
+    if (!copyFileIfContained(dir, "package.json", workDir)) return null;
+    let copiedLock = false;
+    for (const lockName of AUDIT_LOCKFILES) {
+      if (copyFileIfContained(dir, lockName, workDir)) copiedLock = true;
+    }
+    if (!copiedLock) return null;
+
+    let out = "";
+    try {
+      const res = await runner(
+        ["audit", "--json", "--ignore-scripts", `--registry=${ctx.registry}`],
+        {
+          cwd: workDir,
+          encoding: "utf8",
+          timeout: 180_000,
+          maxBuffer: 10 * 1024 * 1024,
+          env: ctx.env,
+        },
+      );
+      out = res?.stdout || "";
+    } catch (err) {
+      out = err?.stdout || "";
+    }
+    try { return JSON.parse(out); } catch { return null; }
+  } finally {
+    ctx.cleanup();
   }
-  try { return JSON.parse(out); } catch { return null; }
 }
 
 function isValidGitHubSegment(value) {
@@ -1573,7 +1735,13 @@ const GITHUB_REMOTE_RE = /^(?:https?:\/\/github\.com\/|ssh:\/\/git@github\.com\/
 
 function parseGitRemote(root) {
   try {
-    const url = execFileSync("git", ["remote", "get-url", "origin"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    const url = execFileSync("git", ["remote", "get-url", "origin"], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 10_000,
+      env: buildSanitizedChildEnv(process.env, { GIT_TERMINAL_PROMPT: "0" }),
+    }).trim();
     const m = url.match(GITHUB_REMOTE_RE);
     if (!m) return null;
     const owner = m[1];
@@ -1831,11 +1999,12 @@ ${DIM}https://github.com/mcp-tool-shop-org/shipcheck${RESET}
 export {
   evaluateDogfoodGate, fetchEnforcementMode, summarizeFrontDoor, runFrontDoorGate,
   isWithinDir, workspaceGlobs, expandWorkspaceGlob, runPublishGate, discoverPublishablePackages,
+  DEFAULT_NPM_REGISTRY, buildSanitizedChildEnv, defaultPackRunner,
   scanTextForSecrets, defaultSecretFileReader, runSecretsGate,
   checkEngines, checkLockfile, checkVersionTag, runManifestGate, parseSemver,
   checkSecurityMd, checkThreatModel, runSecurityDocsGate,
   checkProvenanceConfig, checkProvenancePublished, checkDependencyScan, runCiGate,
-  countAtOrAbove, findNpmTrees, isValidGitHubSegment, parseGitRemote, defaultAlertsChecker, runDepsGate,
+  countAtOrAbove, findNpmTrees, defaultAuditRunner, isValidGitHubSegment, parseGitRemote, defaultAlertsChecker, runDepsGate,
 };
 
 function isMainModule() {
