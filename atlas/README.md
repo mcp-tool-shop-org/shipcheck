@@ -1,26 +1,35 @@
 # shipcheck: how it works
 
-Mapped at 2026-12-05 from commit cb693ae by Atlas 1.28.0.
+Mapped at 2026-12-29 from commit dea62a0 by Atlas 1.28.0.
 
 ## What this is
 
-10 parts, mostly Markdown (79 files); code in JavaScript (5), CSS (2), TypeScript (2) and Astro (1). Work enters through 5 doors; CI and Release each reach 2 parts, and CI is followed because a pull request goes through it. It publishes to npm. It deploys a site to GitHub Pages. People run shipcheck.
+10 parts, mostly Markdown (80 files); code in JavaScript (7), Astro (2), CSS (2) and TypeScript (2). Work enters through 6 doors; CI and Release each reach 2 parts, and CI is followed because a pull request goes through it. It publishes to npm. It deploys a site to GitHub Pages. People run shipcheck.
 
-## What changed since 2026-11-11 (dee5731)
+## What changed since 2026-12-05 (cb693ae)
 
-Nothing structural changed since 2026-11-11; 3 files changed content.
+- CI's pull request trigger now also names `main`.
+- CI now also runs test/front-door.test.mjs, test/fuzz.test.js, test/repomesh-broadcast.test.mjs and 2 more.
+- CI no longer runs test/.
+- And 5 more changes to doors.
+- .github/dependabot.yml is now read by test/shipcheck.test.mjs.
+- .github/workflows/repomesh-broadcast.yml is now also read by test/repomesh-broadcast.test.mjs.
+- CHANGELOG.md is now also read by .github/workflows/release.yml.
+- And 7 more new writers and readers of places.
+- 7 files added and 20 changed content, across 5 parts.
 
 ## What comes in
 
-1. **CI.** On a pull request; on a push to main touching 13 paths; or by hand. Runs bin/shipcheck.mjs and test/.
-2. **Release.** When a release is published; or by hand. Runs bin/shipcheck.mjs and test/.
+1. **CI.** On a pull request to main; on a push to main touching 13 paths; or by hand. Runs bin/shipcheck.mjs, test/front-door.test.mjs, test/fuzz.test.js and 3 more.
+2. **Release.** When a tag matching `v*` is pushed; or by hand. Runs bin/shipcheck.mjs, test/front-door.test.mjs, test/fuzz.test.js and 3 more.
 3. **Deploy site to GitHub Pages.** On a push to main touching 2 paths; or by hand. Runs site/astro.config.mjs and site/src/.
 4. **repomesh-broadcast.** When a release is published. Checks package.json.
-5. **shipcheck** (a command people run). Runs bin/shipcheck.mjs.
+5. **OpenSSF Scorecard.** On a `branch_protection_rule` event; on a schedule (`7 1 * * 6`), Saturday at 01:07 UTC; or by hand. Runs no file this map can see.
+6. **shipcheck** (a command people run). Runs bin/shipcheck.mjs.
 
 ## What happens through CI
 
-1. The workflow runs bin/shipcheck.mjs in bin and test/ in test.
+1. The workflow runs bin/shipcheck.mjs in bin and 5 files in test.
 2. It runs git.
 3. It uploads coverage to Codecov.
 4. It sends a dispatch to dogfood-lab/testing-os on main.
@@ -31,11 +40,13 @@ CI writes nothing this map can see.
 
 ## The other doors
 
-**Release** runs bin/shipcheck.mjs and test/, runs git, and publishes to npm.
+**Release** runs bin/shipcheck.mjs, test/front-door.test.mjs, test/fuzz.test.js and 3 more, runs git, uploads dist-tarballs/* and files named at run time to the release, and publishes to npm and creates a GitHub release (on a run by hand, only with dry_run false).
 
 **Deploy site to GitHub Pages** runs site/astro.config.mjs and site/src/, and deploys the site.
 
 **repomesh-broadcast** checks package.json, commits into a clone of mcp-tool-shop-org/repomesh and pushes there, uploads provenance.json and sbom.json to the release, and opens a pull request.
+
+**OpenSSF Scorecard** runs no file this map can see and uploads a SARIF report to code scanning.
 
 **shipcheck** (a command people run) runs bin/shipcheck.mjs and runs git.
 
@@ -50,7 +61,7 @@ No two source files, other than a file and its own test, changed together often 
 
 1 file changed together with its own test, as expected.
 
-Window: 180 days; a pair counts from 3 shared commits, since the window holds fewer than 30 qualifying commits.
+Window: 180 days; a pair counts from 3 shared commits, since 0 source files reach 10 revisions; the floor rises to 10 when 25 do.
 
 ## What no test touches
 
@@ -82,6 +93,7 @@ Start at bin/shipcheck.mjs to follow one run of shipcheck end to end. This path 
 - 4 writes and 31 reads go to the directory the command is run in, not to this repository.
 - 18 reads go to a path their caller passes, not to this repository.
 - 1 read goes to the directory the command is run in or a path its caller passes, not to this repository.
-- Statistics confidence is low: fewer than 30 qualifying commits in the window, and fewer than 25 source files reach 10 revisions.
+- 2 commands are built at run time and not followed, 1 of them in tests.
+- Statistics confidence is low: fewer than 25 source files reach 10 revisions in the window.
 
 Regenerate with `npx --yes @dogfood-lab/atlas map`.
