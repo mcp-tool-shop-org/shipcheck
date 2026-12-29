@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 
 import { readFileSync, readdirSync, writeFileSync, existsSync, copyFileSync, statSync, realpathSync } from "node:fs";
-import { join, resolve, dirname, extname } from "node:path";
+import { join, resolve, dirname, basename, extname, relative, isAbsolute, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { execFileSync } from "node:child_process";
+import { execFileSync, execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = resolve(__dirname, "..");
@@ -560,24 +563,65 @@ function readJsonSafe(path) {
   try { return JSON.parse(readFileSync(path, "utf8")); } catch { return null; }
 }
 
+function resolveCanonical(targetPath) {
+  const abs = resolve(targetPath);
+  const tail = [];
+  let cur = abs;
+  while (true) {
+    try {
+      const real = realpathSync(cur);
+      return tail.length ? resolve(real, ...tail) : real;
+    } catch (err) {
+      if (err?.code !== "ENOENT" && err?.code !== "ENOTDIR") return null;
+      const parent = dirname(cur);
+      if (parent === cur) return null;
+      tail.unshift(basename(cur));
+      cur = parent;
+    }
+  }
+}
+
+function isWithinDir(parentDir, targetPath) {
+  const realParent = resolveCanonical(parentDir);
+  const realTarget = resolveCanonical(targetPath);
+  if (!realParent || !realTarget) return false;
+  const rel = relative(realParent, realTarget);
+  return rel === "" || (rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel));
+}
+
+function isSafeWorkspacePattern(pattern) {
+  const clean = String(pattern).trim();
+  if (!clean || clean.startsWith("!")) return false;
+  if (isAbsolute(clean) || /^[a-zA-Z]:/.test(clean) || /^[\\/]/.test(clean)) return false;
+  return true;
+}
+
 // Expand a workspace glob ("packages/*", "apps/*", or a literal "packages/core")
 // into directories that contain a package.json. Deliberately supports only the
 // trailing "/*" form the org uses — not full globbing — to stay zero-dep.
 function expandWorkspaceGlob(root, pattern) {
-  const clean = String(pattern).trim().replace(/\/+$/, "");
   const dirs = [];
+  if (!isSafeWorkspacePattern(pattern)) return dirs;
+  const clean = String(pattern).trim().replace(/[\\/]+$/, "");
   if (clean.endsWith("/*")) {
-    const baseDir = join(root, clean.slice(0, -2));
-    if (!existsSync(baseDir)) return dirs;
+    const baseDir = resolve(root, clean.slice(0, -2));
+    if (!isWithinDir(root, baseDir) || !existsSync(baseDir)) return dirs;
     let entries;
     try { entries = readdirSync(baseDir, { withFileTypes: true }); } catch { return dirs; }
     for (const e of entries) {
-      if (e.isDirectory() && existsSync(join(baseDir, e.name, "package.json"))) {
-        dirs.push(join(baseDir, e.name));
+      if (!e.isDirectory()) continue;
+      const childDir = join(baseDir, e.name);
+      const childPkg = join(childDir, "package.json");
+      if (isWithinDir(root, childDir) && isWithinDir(root, childPkg) && existsSync(childPkg)) {
+        dirs.push(childDir);
       }
     }
-  } else if (existsSync(join(root, clean, "package.json"))) {
-    dirs.push(join(root, clean));
+  } else {
+    const candidate = resolve(root, clean);
+    const candidatePkg = join(candidate, "package.json");
+    if (isWithinDir(root, candidate) && isWithinDir(root, candidatePkg) && existsSync(candidatePkg)) {
+      dirs.push(candidate);
+    }
   }
   return dirs;
 }
@@ -593,7 +637,7 @@ function workspaceGlobs(root) {
       ? rootPkg.workspaces
       : (Array.isArray(rootPkg.workspaces.packages) ? rootPkg.workspaces.packages : []);
     for (const g of ws) {
-      if (typeof g === "string" && g.trim()) globs.push(g);
+      if (typeof g === "string" && isSafeWorkspacePattern(g)) globs.push(g);
     }
   }
   const pnpmWs = join(root, "pnpm-workspace.yaml");
@@ -603,7 +647,7 @@ function workspaceGlobs(root) {
       if (/^packages:\s*$/.test(line)) { inPackages = true; continue; }
       if (!inPackages) continue;
       const m = line.match(/^\s*-\s*['"]?([^'"#\s]+)['"]?\s*$/);
-      if (m) globs.push(m[1]);
+      if (m && isSafeWorkspacePattern(m[1])) globs.push(m[1]);
       else if (/^\S/.test(line)) inPackages = false; // dedent ends the list
     }
   }
@@ -634,11 +678,23 @@ function runNpm(args, opts) {
   return execFileSync("npm", args, opts);
 }
 
+function runNpmAsync(args, opts) {
+  const fullOpts = { maxBuffer: 10 * 1024 * 1024, ...opts };
+  if (process.platform === "win32") {
+    return execFileAsync("cmd.exe", ["/d", "/s", "/c", "npm", ...args], fullOpts);
+  }
+  return execFileAsync("npm", args, fullOpts);
+}
+
 // Default packer: ask npm what the tarball WOULD contain. Read-only. Injectable
 // in tests so the unit suite never shells out.
 function defaultPackRunner(dir) {
-  const out = runNpm(["pack", "--dry-run", "--json"], {
-    cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 120_000,
+  const out = runNpm(["pack", "--dry-run", "--json", "--ignore-scripts"], {
+    cwd: dir,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+    timeout: 120_000,
+    env: { ...process.env, npm_config_ignore_scripts: "true" },
   });
   const parsed = JSON.parse(out);
   return (parsed?.[0]?.files || []).map((f) => f.path);
@@ -664,7 +720,12 @@ function runPublishGate({ root = CWD, packRunner = defaultPackRunner } = {}) {
       const raw = entry.trim();
       if (!raw || raw.startsWith("!")) continue;
       const base = raw.replace(/\/+$/, "");
-      if (!existsSync(join(p.dir, base))) issues.push(`files[] promises "${entry}" but it is not on disk`);
+      const target = resolve(p.dir, base);
+      if (!isWithinDir(p.dir, target)) {
+        issues.push(`files[] entry "${entry}" resolves outside package directory`);
+        continue;
+      }
+      if (!existsSync(target)) issues.push(`files[] promises "${entry}" but it is not on disk`);
     }
     let files = null;
     try { files = packRunner(p.dir); }
@@ -808,8 +869,10 @@ function scanTextForSecrets(text, { rules = SECRET_RULES } = {}) {
 // Default reader: resolve a pack-relative path to disk, skip binary/oversized, read utf8.
 // Returns null for anything that should not be scanned.
 function defaultSecretFileReader(pkgDir, relPath) {
-  const clean = String(relPath).replace(/^package\//, ""); // real npm omits this; mocks may add it
-  const full = join(pkgDir, clean);
+  const clean = String(relPath).replace(/^package[\\/]/, ""); // real npm omits this; mocks may add it
+  if (!clean || isAbsolute(clean) || /^[a-zA-Z]:/.test(clean) || /^[\\/]/.test(clean)) return null;
+  const full = resolve(pkgDir, clean);
+  if (!isWithinDir(pkgDir, full)) return null;
   if (BINARY_EXT.has(extname(clean).toLowerCase())) return null;
   try {
     const st = statSync(full);
@@ -1307,7 +1370,8 @@ async function checkProvenancePublished(spec, fetchImpl = fetch) {
   const name = at > 0 ? s.slice(0, at) : s;
   const wantVer = at > 0 ? s.slice(at + 1) : null;
   if (at > 0 && !wantVer) return { id: "provenance-published", status: "fail", detail: `missing version after '@' in ${s}` };
-  const url = `https://registry.npmjs.org/${name.replace(/\//g, "%2f")}`;
+  const target = wantVer || "latest";
+  const url = `https://registry.npmjs.org/${name.replace(/\//g, "%2f")}/${encodeURIComponent(target)}`;
   let doc;
   try {
     const res = await fetchImpl(url);
@@ -1316,11 +1380,18 @@ async function checkProvenancePublished(spec, fetchImpl = fetch) {
   } catch (err) {
     return { id: "provenance-published", status: "skip", detail: `could not reach registry: ${err?.message || String(err)}` };
   }
-  const ver = wantVer || doc?.["dist-tags"]?.latest;
-  const versions = doc?.versions;
-  const dist = ver && versions && typeof versions === "object" && Object.hasOwn(versions, ver)
-    ? versions[ver]?.dist
-    : null;
+  let ver;
+  let dist = null;
+  if (doc && typeof doc === "object" && Object.hasOwn(doc, "dist") && doc.dist && typeof doc.dist === "object") {
+    ver = typeof doc.version === "string" && doc.version.trim() ? doc.version.trim() : target;
+    dist = doc.dist;
+  } else {
+    ver = wantVer || doc?.["dist-tags"]?.latest;
+    const versions = doc?.versions;
+    dist = ver && versions && typeof versions === "object" && Object.hasOwn(versions, ver)
+      ? versions[ver]?.dist
+      : null;
+  }
   if (!dist) return { id: "provenance-published", status: "fail", detail: `${name}@${ver} not found on registry` };
   return dist.attestations
     ? { id: "provenance-published", status: "pass", detail: `${name}@${ver} was published with a provenance attestation` }
@@ -1461,21 +1532,33 @@ function findNpmTrees(root, { maxDepth = 3 } = {}) {
 
 // Default audit runner: `npm audit --json` reads the lockfile (no install needed) and
 // EXITS NON-ZERO when vulns exist — so its JSON arrives on stdout even as npm "fails".
-function defaultAuditRunner(dir) {
+async function defaultAuditRunner(dir) {
   let out = "";
   try {
-    out = runNpm(["audit", "--json"], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 180_000 });
+    const res = await runNpmAsync(["audit", "--json"], {
+      cwd: dir, encoding: "utf8", timeout: 180_000, maxBuffer: 10 * 1024 * 1024,
+    });
+    out = res.stdout || "";
   } catch (err) {
-    out = err.stdout || "";
+    out = err?.stdout || "";
   }
   try { return JSON.parse(out); } catch { return null; }
 }
 
+function isValidGitHubSegment(value) {
+  if (typeof value !== "string" || !value) return false;
+  if (value === "." || value === "..") return false;
+  return /^[A-Za-z0-9._-]+$/.test(value);
+}
+
 // Is GitHub Dependabot alerting enabled? 204 = on, 404 = off (definitively), else indeterminate.
 async function defaultAlertsChecker(owner, repo, { fetchImpl = fetch, token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN } = {}) {
+  if (!isValidGitHubSegment(owner) || !isValidGitHubSegment(repo)) {
+    return { status: "skip", detail: "invalid GitHub repository identifier" };
+  }
   if (!token) return { status: "skip", detail: "no GITHUB_TOKEN/GH_TOKEN in env — set one to verify Dependabot alerting is enabled" };
   try {
-    const res = await fetchImpl(`https://api.github.com/repos/${owner}/${repo}/vulnerability-alerts`, {
+    const res = await fetchImpl(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/vulnerability-alerts`, {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "User-Agent": "shipcheck" },
     });
     if (res.status === 204) return { status: "pass", detail: `Dependabot vulnerability alerts are enabled for ${owner}/${repo}` };
@@ -1486,11 +1569,17 @@ async function defaultAlertsChecker(owner, repo, { fetchImpl = fetch, token = pr
   }
 }
 
+const GITHUB_REMOTE_RE = /^(?:https?:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([^/?#\s\\]+)\/([^/?#\s\\]+?)(?:\.git)?$/i;
+
 function parseGitRemote(root) {
   try {
     const url = execFileSync("git", ["remote", "get-url", "origin"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-    const m = url.match(/github\.com[:/]([^/]+)\/(.+?)(?:\.git)?$/i);
-    return m ? { owner: m[1], repo: m[2] } : null;
+    const m = url.match(GITHUB_REMOTE_RE);
+    if (!m) return null;
+    const owner = m[1];
+    const repo = m[2];
+    if (!isValidGitHubSegment(owner) || !isValidGitHubSegment(repo)) return null;
+    return { owner, repo };
   } catch { return null; }
 }
 
@@ -1504,6 +1593,7 @@ async function runDepsGate({
   github = null,
   alertsChecker = defaultAlertsChecker,
   remote = parseGitRemote,
+  concurrency = 4,
 } = {}) {
   let trees = findTrees(root);
   if (publishableOnly) {
@@ -1514,9 +1604,33 @@ async function runDepsGate({
     });
   }
 
+  const gh = alerting ? (github || (remote ? remote(root) : null)) : null;
+  let alertsPromise = null;
+  if (alerting && gh) {
+    alertsPromise = Promise.resolve()
+      .then(() => alertsChecker(gh.owner, gh.repo))
+      .then((res) => ({ ok: true, res }), (err) => ({ ok: false, err }));
+  }
+
+  const reports = new Array(trees.length);
+  if (trees.length > 0) {
+    const rawLimit = Number.isFinite(concurrency) ? Math.floor(concurrency) : 4;
+    const workerCount = Math.max(1, Math.min(rawLimit, trees.length));
+    let nextIdx = 0;
+    const workers = Array.from({ length: workerCount }, async () => {
+      while (true) {
+        const idx = nextIdx++;
+        if (idx >= trees.length) break;
+        reports[idx] = await auditRunner(trees[idx]);
+      }
+    });
+    await Promise.all(workers);
+  }
+
   const findings = [];
-  for (const dir of trees) {
-    const report = auditRunner(dir);
+  for (let i = 0; i < trees.length; i++) {
+    const dir = trees[i];
+    const report = reports[i];
     const meta = report?.metadata?.vulnerabilities;
     if (!meta) { findings.push({ tree: relFromRoot(root, dir), error: "npm audit produced no parseable result (npm/network unavailable?)" }); continue; }
     const n = countAtOrAbove(meta, level);
@@ -1531,10 +1645,13 @@ async function runDepsGate({
 
   const checks = [auditCheck];
   if (alerting) {
-    const gh = github || (remote ? remote(root) : null);
-    checks.push(gh
-      ? { id: "alerting", ...(await alertsChecker(gh.owner, gh.repo)) }
-      : { id: "alerting", status: "skip", detail: "no GitHub remote to check Dependabot alert status" });
+    if (alertsPromise) {
+      const settled = await alertsPromise;
+      if (!settled.ok) throw settled.err;
+      checks.push({ id: "alerting", ...settled.res });
+    } else {
+      checks.push({ id: "alerting", status: "skip", detail: "no GitHub remote to check Dependabot alert status" });
+    }
   }
 
   const status = checks.some((c) => c.status === "fail") ? "fail" : checks.every((c) => c.status === "skip") ? "skip" : "pass";
@@ -1573,7 +1690,11 @@ async function depsCommand() {
     else if (args[i] === "--level" && args[i + 1]) { level = args[++i]; }
     else if (args[i] === "--github" && args[i + 1]) {
       const parts = args[++i].split("/");
-      if (parts[0] && parts[1]) github = { owner: parts[0], repo: parts[1] };
+      if (parts.length === 2 && isValidGitHubSegment(parts[0]) && isValidGitHubSegment(parts[1])) {
+        github = { owner: parts[0], repo: parts[1] };
+      } else {
+        github = { owner: parts[0] || "", repo: parts.slice(1).join("/") || "" };
+      }
     }
     else if (args[i] === "--no-alerts") { alerting = false; }
     else if (args[i] === "--publishable") { publishableOnly = true; }
@@ -1709,12 +1830,12 @@ ${DIM}https://github.com/mcp-tool-shop-org/shipcheck${RESET}
 // Exports for testing
 export {
   evaluateDogfoodGate, fetchEnforcementMode, summarizeFrontDoor, runFrontDoorGate,
-  runPublishGate, discoverPublishablePackages,
-  scanTextForSecrets, runSecretsGate,
+  isWithinDir, workspaceGlobs, expandWorkspaceGlob, runPublishGate, discoverPublishablePackages,
+  scanTextForSecrets, defaultSecretFileReader, runSecretsGate,
   checkEngines, checkLockfile, checkVersionTag, runManifestGate, parseSemver,
   checkSecurityMd, checkThreatModel, runSecurityDocsGate,
   checkProvenanceConfig, checkProvenancePublished, checkDependencyScan, runCiGate,
-  countAtOrAbove, findNpmTrees, runDepsGate,
+  countAtOrAbove, findNpmTrees, isValidGitHubSegment, parseGitRemote, defaultAlertsChecker, runDepsGate,
 };
 
 function isMainModule() {

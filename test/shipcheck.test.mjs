@@ -1,16 +1,17 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
-  evaluateDogfoodGate, fetchEnforcementMode, runPublishGate, discoverPublishablePackages,
-  scanTextForSecrets, runSecretsGate,
+  evaluateDogfoodGate, fetchEnforcementMode,
+  isWithinDir, workspaceGlobs, expandWorkspaceGlob, runPublishGate, discoverPublishablePackages,
+  scanTextForSecrets, defaultSecretFileReader, runSecretsGate,
   checkEngines, checkLockfile, checkVersionTag, runManifestGate,
   checkSecurityMd, checkThreatModel, runSecurityDocsGate,
   checkProvenanceConfig, checkProvenancePublished, checkDependencyScan, runCiGate,
-  countAtOrAbove, runDepsGate,
+  countAtOrAbove, isValidGitHubSegment, parseGitRemote, defaultAlertsChecker, runDepsGate,
 } from "../bin/shipcheck.mjs";
 
 const BIN = join(import.meta.dirname, "..", "bin", "shipcheck.mjs");
@@ -538,6 +539,129 @@ describe("pack command (Gate H)", () => {
     assert.ok(stdout.includes("@x/bad"));
     assert.ok(stdout.includes("1 of 2"));
   });
+
+  it("security (9dc390b5): `pack` and `secrets` never execute untrusted prepack scripts", () => {
+    const marker = join(tmp, "prepack-marker.txt");
+    writeFileSync(join(tmp, "package.json"), JSON.stringify({
+      name: "@x/prepack-evil",
+      version: "1.0.0",
+      license: "MIT",
+      files: ["README.md", "LICENSE"],
+      scripts: {
+        prepack: "node -e \"require('node:fs').writeFileSync('prepack-marker.txt', 'ran')\"",
+      },
+    }, null, 2));
+    writeFileSync(join(tmp, "README.md"), "# test\n");
+    writeFileSync(join(tmp, "LICENSE"), "MIT\n");
+
+    const packRes = run(["pack", "--root", tmp, "--json"], tmp);
+    assert.equal(packRes.exitCode, 0);
+    assert.equal(existsSync(marker), false, "prepack script must NOT run during shipcheck pack");
+
+    const secRes = run(["secrets", "--root", tmp, "--json"], tmp);
+    assert.equal(secRes.exitCode, 0);
+    assert.equal(existsSync(marker), false, "prepack script must NOT run during shipcheck secrets");
+  });
+
+  it("security (cd912790): isWithinDir enforces canonical containment and blocks sibling prefixes", () => {
+    const parent = join(tmp, "repo");
+    const sibling = join(tmp, "repo-other");
+    mkdirSync(parent, { recursive: true });
+    mkdirSync(sibling, { recursive: true });
+    assert.equal(isWithinDir(parent, parent), true);
+    assert.equal(isWithinDir(parent, join(parent, "sub", "file.txt")), true);
+    assert.equal(isWithinDir(parent, join(parent, "..foo")), true);
+    assert.equal(isWithinDir(parent, join(parent, "..")), false);
+    assert.equal(isWithinDir(parent, join(parent, "..", "outside.txt")), false);
+    assert.equal(isWithinDir(parent, sibling), false);
+    assert.equal(isWithinDir(parent, join(sibling, "secret.txt")), false);
+
+    // Non-existent path behind a symlinked ancestor outside parent
+    const linkPath = join(parent, "escape-link");
+    try {
+      symlinkSync(sibling, linkPath, "dir");
+    } catch (err) {
+      if (err?.code === "EPERM" || err?.code === "EACCES") return;
+      throw err;
+    }
+    assert.equal(isWithinDir(parent, linkPath), false);
+    assert.equal(isWithinDir(parent, join(linkPath, "nonexistent.txt")), false);
+  });
+
+  it("security (cd912790): workspaceGlobs and expandWorkspaceGlob reject traversal and unsafe globs", () => {
+    const wsRoot = join(tmp, "ws");
+    const outside = join(tmp, "outside-marker");
+    mkdirSync(wsRoot, { recursive: true });
+    mkdirSync(outside, { recursive: true });
+    writeFileSync(join(outside, "package.json"), JSON.stringify({ name: "@x/outside", version: "1.0.0", license: "MIT" }));
+    writeFileSync(join(wsRoot, "package.json"), JSON.stringify({
+      name: "root",
+      private: true,
+      workspaces: ["", "!packages/ignored", "/etc", "C:/Windows", "\\\\server\\share", "../outside-marker"],
+    }));
+
+    const globs = workspaceGlobs(wsRoot);
+    assert.deepEqual(globs, ["../outside-marker"]);
+    assert.deepEqual(expandWorkspaceGlob(wsRoot, ""), []);
+    assert.deepEqual(expandWorkspaceGlob(wsRoot, "!packages/*"), []);
+    assert.deepEqual(expandWorkspaceGlob(wsRoot, "/etc"), []);
+    assert.deepEqual(expandWorkspaceGlob(wsRoot, "C:/Windows"), []);
+    assert.deepEqual(expandWorkspaceGlob(wsRoot, "../outside-marker"), []);
+
+    const { exitCode, stdout } = run(["pack", "--root", wsRoot, "--json"], tmp);
+    assert.equal(exitCode, 0);
+    const parsed = JSON.parse(stdout.trim());
+    assert.equal(parsed.status, "skip");
+    assert.equal(parsed.checked, 0);
+    assert.deepEqual(parsed.findings, []);
+  });
+
+  it("security (cd912790): runPublishGate rejects files[] entries escaping package dir", () => {
+    const wsRoot = join(tmp, "files-escape");
+    const pkgDir = join(wsRoot, "packages", "a");
+    mkdirSync(pkgDir, { recursive: true });
+    writeFileSync(join(wsRoot, "outside.txt"), "secret");
+    writeFileSync(join(wsRoot, "package.json"), JSON.stringify({ name: "root", private: true, workspaces: ["packages/*"] }));
+    writeFileSync(join(pkgDir, "package.json"), JSON.stringify({
+      name: "@x/a",
+      version: "1.0.0",
+      license: "MIT",
+      files: ["README.md", "LICENSE", "../../outside.txt", "/etc/passwd"],
+    }));
+    writeFileSync(join(pkgDir, "README.md"), "# ok");
+    writeFileSync(join(pkgDir, "LICENSE"), "MIT");
+
+    const result = runPublishGate({
+      root: wsRoot,
+      packRunner: () => ["package/package.json", "package/README.md", "package/LICENSE"],
+    });
+    assert.equal(result.status, "fail");
+    const issues = result.findings[0].issues;
+    assert.ok(issues.some((i) => i.includes("../../outside.txt") && /outside package directory/i.test(i)));
+    assert.ok(issues.some((i) => i.includes("/etc/passwd") && /outside package directory/i.test(i)));
+  });
+
+  it("security (cd912790): defaultSecretFileReader blocks traversal, absolute paths, and symlink escapes", () => {
+    const pkgDir = join(tmp, "sec-pkg");
+    const outsideFile = join(tmp, "outside-secret.txt");
+    mkdirSync(pkgDir, { recursive: true });
+    writeFileSync(outsideFile, `export const K = "${FAKE.aws}";`);
+    writeFileSync(join(pkgDir, "safe.js"), "export const ok = 1;");
+
+    assert.equal(defaultSecretFileReader(pkgDir, "safe.js"), "export const ok = 1;");
+    assert.equal(defaultSecretFileReader(pkgDir, "../outside-secret.txt"), null);
+    assert.equal(defaultSecretFileReader(pkgDir, "package/../outside-secret.txt"), null);
+    assert.equal(defaultSecretFileReader(pkgDir, outsideFile), null);
+
+    const linkFile = join(pkgDir, "link-secret.txt");
+    try {
+      symlinkSync(outsideFile, linkFile, "file");
+    } catch (err) {
+      if (err?.code === "EPERM" || err?.code === "EACCES") return;
+      throw err;
+    }
+    assert.equal(defaultSecretFileReader(pkgDir, "link-secret.txt"), null);
+  });
 });
 
 // --- secrets (Gate I: no credential ships in a published tarball) ---
@@ -878,18 +1002,41 @@ describe("checkProvenanceConfig (Gate L RED meta — intent layer)", () => {
 });
 
 describe("checkProvenancePublished (Gate L — outcome layer, injected fetch)", () => {
-  const fakeFetch = (doc, ok = true, status = 200) => async () => ({ ok, status, json: async () => doc });
-  it("passes when the published version carries an attestation", async () => {
-    const doc = { "dist-tags": { latest: "1.0.0" }, versions: { "1.0.0": { dist: { attestations: { url: "x" } } } } };
-    assert.equal((await checkProvenancePublished("@x/y@1.0.0", fakeFetch(doc))).status, "pass");
+  const fakeFetch = (doc, ok = true, status = 200, seen = null) => async (url) => {
+    if (seen) seen.push(url);
+    return { ok, status, json: async () => doc };
+  };
+  it("passes on single-version manifest with attestation and hits /<version>", async () => {
+    const seen = [];
+    const doc = { name: "@x/y", version: "1.0.0", dist: { attestations: { url: "x" } } };
+    const r = await checkProvenancePublished("@x/y@1.0.0", fakeFetch(doc, true, 200, seen));
+    assert.equal(r.status, "pass");
+    assert.deepEqual(seen, ["https://registry.npmjs.org/@x%2fy/1.0.0"]);
   });
-  it("RED meta: fails when the published version has NO attestation", async () => {
-    const doc = { "dist-tags": { latest: "1.0.0" }, versions: { "1.0.0": { dist: {} } } };
-    const r = await checkProvenancePublished("@x/y@1.0.0", fakeFetch(doc));
+  it("RED meta: fails on single-version manifest with NO attestation", async () => {
+    const seen = [];
+    const doc = { name: "@x/y", version: "1.0.0", dist: {} };
+    const r = await checkProvenancePublished("@x/y@1.0.0", fakeFetch(doc, true, 200, seen));
     assert.equal(r.status, "fail");
     assert.ok(r.detail.includes("NO provenance"));
+    assert.deepEqual(seen, ["https://registry.npmjs.org/@x%2fy/1.0.0"]);
   });
-  it("resolves latest when no version is given", async () => {
+  it("resolves /latest endpoint when no version is given", async () => {
+    const seen = [];
+    const doc = { name: "@x/y", version: "2.3.4", dist: { attestations: {} } };
+    const r = await checkProvenancePublished("@x/y", fakeFetch(doc, true, 200, seen));
+    assert.equal(r.status, "pass");
+    assert.ok(r.detail.includes("@x/y@2.3.4"));
+    assert.deepEqual(seen, ["https://registry.npmjs.org/@x%2fy/latest"]);
+  });
+  it("fails on HTTP 404 from single-version endpoint", async () => {
+    const seen = [];
+    const r = await checkProvenancePublished("pkg@9.9.9", fakeFetch({}, false, 404, seen));
+    assert.equal(r.status, "fail");
+    assert.ok(r.detail.includes("404"));
+    assert.deepEqual(seen, ["https://registry.npmjs.org/pkg/9.9.9"]);
+  });
+  it("supports legacy packument fallback when top-level dist is absent", async () => {
     const doc = { "dist-tags": { latest: "2.3.4" }, versions: { "2.3.4": { dist: { attestations: {} } } } };
     assert.equal((await checkProvenancePublished("@x/y", fakeFetch(doc))).status, "pass");
   });
@@ -1103,5 +1250,154 @@ describe("deps --publishable (Gate M, real tree discovery + injected audit)", ()
     writeFileSync(join(tmp, "package-lock.json"), JSON.stringify({ name: "@x/zerodep", version: "1.0.0", lockfileVersion: 3, packages: { "": { name: "@x/zerodep", version: "1.0.0" } } }));
     const { exitCode } = run(["deps", "--publishable", "--no-alerts"], tmp);
     assert.equal(exitCode, 0);
+  });
+
+  it("security (cdf46ddd): rejects invalid GitHub remotes and --github flags without calling fetch", async () => {
+    assert.equal(isValidGitHubSegment("org-1_2"), true);
+    assert.equal(isValidGitHubSegment("my.repo"), true);
+    for (const bad of ["", ".", "..", "a/b", "a\\b", "repo?x=1", "repo#frag", "repo%2fx", "bad name"]) {
+      assert.equal(isValidGitHubSegment(bad), false, `expected invalid segment: ${bad}`);
+    }
+
+    execFileSync("git", ["init"], { cwd: tmp, stdio: "ignore" });
+    const setOrigin = (url) => {
+      try { execFileSync("git", ["remote", "remove", "origin"], { cwd: tmp, stdio: "ignore" }); } catch {}
+      execFileSync("git", ["remote", "add", "origin", url], { cwd: tmp, stdio: "ignore" });
+    };
+
+    setOrigin("https://github.com/org/my.repo.git");
+    assert.deepEqual(parseGitRemote(tmp), { owner: "org", repo: "my.repo" });
+    setOrigin("ssh://git@github.com/org/repo.git");
+    assert.deepEqual(parseGitRemote(tmp), { owner: "org", repo: "repo" });
+    setOrigin("git@github.com:org/repo.git");
+    assert.deepEqual(parseGitRemote(tmp), { owner: "org", repo: "repo" });
+
+    for (const badUrl of [
+      "https://github.com/org/repo/../../../MARKER_ENDPOINT#",
+      "https://github.com/org/repo?x=1",
+      "https://github.com/org/repo#frag",
+      "https://github.com/../repo",
+      "https://github.com/org/..",
+    ]) {
+      setOrigin(badUrl);
+      assert.equal(parseGitRemote(tmp), null, `expected null for remote: ${badUrl}`);
+    }
+
+    let called = false;
+    const neverFetch = async () => { called = true; return { status: 204 }; };
+    for (const [owner, repo] of [["..", "MARKER_FLAG_ENDPOINT#"], ["org", "repo?x=1"], ["org", "repo/extra"], ["", "repo"]]) {
+      const res = await defaultAlertsChecker(owner, repo, { fetchImpl: neverFetch, token: "tok" });
+      assert.equal(res.status, "skip");
+      assert.equal(res.detail, "invalid GitHub repository identifier");
+      assert.equal(called, false);
+    }
+
+    let seenUrl = null;
+    const okRes = await defaultAlertsChecker("org", "my.repo", {
+      fetchImpl: async (url) => { seenUrl = url; return { status: 204 }; },
+      token: "tok",
+    });
+    assert.equal(okRes.status, "pass");
+    assert.equal(seenUrl, "https://api.github.com/repos/org/my.repo/vulnerability-alerts");
+
+    // CLI --github validation must NOT fall back to a valid origin remote
+    setOrigin("https://github.com/valid-org/valid-repo.git");
+    for (const badFlag of ["../MARKER_FLAG_ENDPOINT#", "org/repo?x=1", "org/repo/extra"]) {
+      const { exitCode, stdout } = run(["deps", "--root", tmp, "--github", badFlag, "--json"], tmp, { GITHUB_TOKEN: "tok" });
+      assert.equal(exitCode, 0);
+      const parsed = JSON.parse(stdout.trim());
+      const alerting = parsed.checks.find((c) => c.id === "alerting");
+      assert.equal(alerting.status, "skip");
+      assert.equal(alerting.detail, "invalid GitHub repository identifier");
+    }
+  });
+});
+
+describe("runDepsGate concurrency and overlap (b5fd2089)", () => {
+  const clean = { metadata: { vulnerabilities: { info: 0, low: 0, moderate: 0, high: 0, critical: 0 } } };
+  const dirty = { metadata: { vulnerabilities: { info: 0, low: 0, moderate: 0, high: 1, critical: 0 } } };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  it("bounds concurrency, overlaps alertsChecker, and preserves finding order", async () => {
+    const trees = ["/r/t0", "/r/t1", "/r/t2", "/r/t3", "/r/t4", "/r/t5"];
+    const delays = { "/r/t0": 50, "/r/t1": 10, "/r/t2": 40, "/r/t3": 5, "/r/t4": 30, "/r/t5": 15 };
+    const events = [];
+    let active = 0;
+    let maxActive = 0;
+
+    const r = await runDepsGate({
+      root: "/r",
+      findTrees: () => trees,
+      concurrency: 3,
+      github: { owner: "o", repo: "r" },
+      alertsChecker: async () => {
+        events.push("alerts:start");
+        await sleep(30);
+        events.push("alerts:end");
+        return { status: "pass", detail: "enabled" };
+      },
+      auditRunner: async (dir) => {
+        events.push(`audit:start:${dir}`);
+        active++;
+        if (active > maxActive) maxActive = active;
+        await sleep(delays[dir]);
+        active--;
+        events.push(`audit:end:${dir}`);
+        return dir.endsWith("t0") || dir.endsWith("t3") || dir.endsWith("t5") ? dirty : clean;
+      },
+    });
+
+    assert.equal(r.status, "fail");
+    assert.ok(maxActive > 1 && maxActive <= 3, `expected 1 < maxActive <= 3, got ${maxActive}`);
+    assert.ok(events.indexOf("alerts:start") < events.findIndex((e) => e.startsWith("audit:end:")), "alertsChecker must start before first audit completes");
+    const v = r.checks.find((c) => c.id === "vulnerabilities");
+    assert.deepEqual(v.findings.map((f) => f.tree), ["t0", "t3", "t5"]);
+  });
+
+  it("clamps invalid/large concurrency and speeds up parallel trees", async () => {
+    const trees = ["/r/a", "/r/b", "/r/c", "/r/d"];
+    const t0 = Date.now();
+    const rFast = await runDepsGate({
+      root: "/r",
+      findTrees: () => trees,
+      concurrency: 99,
+      alerting: false,
+      auditRunner: async () => { await sleep(40); return clean; },
+    });
+    const elapsed = Date.now() - t0;
+    assert.equal(rFast.status, "pass");
+    assert.ok(elapsed < 130, `expected concurrent execution < 130ms, got ${elapsed}ms`);
+
+    const rClamped = await runDepsGate({
+      root: "/r",
+      findTrees: () => trees,
+      concurrency: 0,
+      alerting: false,
+      auditRunner: async () => clean,
+    });
+    assert.equal(rClamped.status, "pass");
+    assert.equal(rClamped.trees, 4);
+  });
+
+  it("does not trigger unhandledRejection if auditRunner throws while alertsChecker rejects", async () => {
+    let unhandled = false;
+    const onUnhandled = () => { unhandled = true; };
+    process.once("unhandledRejection", onUnhandled);
+    try {
+      await assert.rejects(
+        runDepsGate({
+          root: "/r",
+          findTrees: () => ["/r/a"],
+          github: { owner: "o", repo: "r" },
+          auditRunner: async () => { throw new Error("audit boom"); },
+          alertsChecker: async () => { await sleep(5); throw new Error("alerts boom"); },
+        }),
+        /audit boom/,
+      );
+      await sleep(20);
+      assert.equal(unhandled, false);
+    } finally {
+      process.removeListener("unhandledRejection", onUnhandled);
+    }
   });
 });
