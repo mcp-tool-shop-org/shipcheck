@@ -1,14 +1,14 @@
 # shipcheck: how it works
 
-Mapped at 2026-12-29 from commit c407f5c by Atlas 1.28.0.
+Mapped at 2026-12-29 from commit e674305 by Atlas 1.28.0.
 
 ## What this is
 
 10 parts, mostly Markdown (80 files); code in JavaScript (7), Astro (2), CSS (2) and TypeScript (2). Work enters through 6 doors; CI and Release each reach 2 parts, and CI is followed because a pull request goes through it. It publishes to npm. It deploys a site to GitHub Pages. People run shipcheck.
 
-## What changed since 2026-12-29 (dea62a0)
+## What changed since 2026-12-29 (c407f5c)
 
-Nothing structural changed since 2026-12-29; 8 files changed content.
+Nothing structural changed since 2026-12-29; 2 files changed content.
 
 ## What comes in
 
@@ -73,7 +73,7 @@ Nothing in this repository writes to a tracked place this map can see.
 
 ## Hand-authored
 
-People write .claude/, .github/, contracts/, docs/, dogfood/, the repository root and templates/. Nothing in this repository writes to them.
+People write .claude/, .github/, contracts/, docs/, dogfood/, the repository root and templates/; 1 write with a path built at run time may land here.
 
 ## Where to start
 
@@ -81,9 +81,10 @@ Start at bin/shipcheck.mjs to follow one run of shipcheck end to end. This path 
 
 ## What this map cannot see
 
-- 2 reads use paths built at run time and are not named here.
+- 1 write and 2 reads use paths built at run time and are not named here.
 - 4 writes and 31 reads go to the directory the command is run in, not to this repository.
-- 18 reads go to a path their caller passes, not to this repository.
+- 20 reads go to a path their caller passes, not to this repository.
+- 3 writes go to a temporary directory, not to this repository.
 - 1 read goes to the directory the command is run in or a path its caller passes, not to this repository.
 - 3 commands are built at run time and not followed, 1 of them in tests.
 - Statistics confidence is low: fewer than 25 source files reach 10 revisions in the window.

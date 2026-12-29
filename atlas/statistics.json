@@ -131,7 +131,7 @@
       "confidence": "low",
       "highWater": null,
       "name": "site",
-      "qualifyingSourceCommits": 2,
+      "qualifyingSourceCommits": 3,
       "rebaseline": null
     },
     {
@@ -208,8 +208,8 @@
         "path": ".gitignore"
       },
       {
-        "commits": 9,
-        "lines": 250,
+        "commits": 10,
+        "lines": 259,
         "path": "CHANGELOG.md"
       },
       {
@@ -228,8 +228,8 @@
         "path": "SECURITY.md"
       },
       {
-        "commits": 11,
-        "lines": 367,
+        "commits": 12,
+        "lines": 383,
         "path": "atlas/README.md"
       },
       {
@@ -238,18 +238,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 11,
-        "lines": 1171,
+        "commits": 12,
+        "lines": 1252,
         "path": "atlas/page.json"
       },
       {
-        "commits": 11,
-        "lines": 2807,
+        "commits": 12,
+        "lines": 2913,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 11,
-        "lines": 7811,
+        "commits": 12,
+        "lines": 7900,
         "path": "atlas/structure.json"
       },
       {
@@ -268,13 +268,13 @@
         "path": "docs/executed-vs-attested-audit.md"
       },
       {
-        "commits": 3,
-        "lines": 51,
+        "commits": 4,
+        "lines": 55,
         "path": "package-lock.json"
       },
       {
-        "commits": 9,
-        "lines": 29,
+        "commits": 10,
+        "lines": 31,
         "path": "package.json"
       },
       {
@@ -303,13 +303,13 @@
         "path": "site/src/components/Search.astro"
       },
       {
-        "commits": 1,
-        "lines": 66,
+        "commits": 2,
+        "lines": 68,
         "path": "site/src/content/docs/handbook/getting-started.md"
       },
       {
-        "commits": 1,
-        "lines": 59,
+        "commits": 2,
+        "lines": 65,
         "path": "site/src/content/docs/handbook/index.md"
       },
       {
@@ -318,8 +318,8 @@
         "path": "site/src/pages/index.astro"
       },
       {
-        "commits": 1,
-        "lines": 60,
+        "commits": 2,
+        "lines": 62,
         "path": "site/src/site-config.ts"
       },
       {
@@ -358,9 +358,9 @@
     "level": "low",
     "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2026-12-29T18:16:56.251Z",
+  "generatedAt": "2026-12-29T21:31:51.726Z",
   "generatedFrom": {
-    "commit": "c407f5cd07b157b83fa3c25bbcf0015175e53f55"
+    "commit": "e6743053e28987c027db624b5a73b197a529ed5a"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -374,9 +374,9 @@
     {
       "a": "CHANGELOG.md",
       "b": "package.json",
-      "either": 8,
-      "shared": 6,
-      "strength": 0.75
+      "either": 9,
+      "shared": 7,
+      "strength": 0.777778
     },
     {
       "a": "README.md",
@@ -386,60 +386,53 @@
       "strength": 0.571429
     },
     {
-      "a": "README.md",
-      "b": "package.json",
-      "either": 8,
-      "shared": 4,
-      "strength": 0.5
-    },
-    {
       "a": "atlas/README.md",
       "b": "atlas/page.json",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/statistics.json",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/structure.json",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/statistics.json",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/structure.json",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "atlas/statistics.json",
       "b": "atlas/structure.json",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "bin/shipcheck.mjs",
       "b": "package.json",
-      "either": 8,
+      "either": 9,
       "shared": 5,
-      "strength": 0.625
+      "strength": 0.555556
     },
     {
       "a": "bin/shipcheck.mjs",
@@ -466,16 +459,16 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2026-12-29T13:13:07-05:00",
+    "headDate": "2026-12-29T13:18:40-05:00",
     "inScopeFiles": 114,
     "pinnedStart": null,
     "priorFloor": "fallen",
-    "qualifyingCommits": 35,
+    "qualifyingCommits": 36,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-07-02T18:13:07.000Z",
+    "since": "2026-07-02T18:18:40.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",
