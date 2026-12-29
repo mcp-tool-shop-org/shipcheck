@@ -1,6 +1,6 @@
 ---
 title: Getting Started
-description: Apply @mcptoolshop/shipcheck v1.0.11 to any repo in under 30 minutes.
+description: Apply @mcptoolshop/shipcheck v1.0.12 to any repo in under 30 minutes.
 sidebar:
   order: 2
 ---

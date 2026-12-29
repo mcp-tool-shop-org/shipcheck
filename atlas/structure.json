@@ -725,7 +725,7 @@
           "path": "ADOPTION.md"
         },
         {
-          "hash": "95bd342da9271a8bb0819f286b39de3fc85e0e3d4183eaf8ed324eb67a3b592e",
+          "hash": "efc38079f5f8e39afce57a6efab1ac58fe9c5fe2346bfefbd790370736e24533",
           "path": "CHANGELOG.md"
         },
         {
@@ -785,11 +785,11 @@
           "path": "codecov.yml"
         },
         {
-          "hash": "444a4de22416a36819c9fbfe09e1b8a4663f5478b242916201eeb6b30fa88d7f",
+          "hash": "6ebe8b0bb1ee12c62294e7ea3d5cdfcd4522e0fbd4a73381ef7c2ffb14c25669",
           "path": "package-lock.json"
         },
         {
-          "hash": "962899a4ca7cb2579968ef69ae592d6965ec9f24401c78ee1ad908681b1f0d1a",
+          "hash": "dffa186ab55f6a4af1a866d443a7656c17b0de993e122fcf967cb0d7fac8eda6",
           "path": "package.json"
         }
       ],
@@ -950,11 +950,11 @@
           "path": "site/src/content/docs/handbook/error-contract.md"
         },
         {
-          "hash": "cb77d8eace0961a09ed3ec1802f1ebb7dfb72af4d4d89bb5a83494efab11fda1",
+          "hash": "cd379188aeb380df57d91d76e1eda3c4caca5e74fe748600924e6422485874b2",
           "path": "site/src/content/docs/handbook/getting-started.md"
         },
         {
-          "hash": "6627af48e210de666028ffe393573acfc59f042cc5ec5ce139e34afb0b95d6e1",
+          "hash": "ca8714d3ddba882b4091c9fc8d120275f4d1bfc6c8f36ca46d5390a58418b687",
           "path": "site/src/content/docs/handbook/index.md"
         },
         {
@@ -1071,7 +1071,7 @@
         },
         {
           "constantOnly": true,
-          "hash": "4782307052be0fdfcb9a04118727683018005563efce71b3c2b5fe11a5bb3a80",
+          "hash": "134eb9d53eab276f639d4bc25929642c762f73b9511cf810eacec95040d81a56",
           "importNames": [
             {
               "form": "import",
@@ -2479,7 +2479,7 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "e6743053e28987c027db624b5a73b197a529ed5a",
+    "commit": "856f301457843b3725eec12340ac7da2675cc275",
     "tracked": 109
   },
   "landings": [
@@ -2809,7 +2809,7 @@
       "path": "package.json",
       "role": "root",
       "roleFrom": "the root manifest",
-      "version": "1.0.11"
+      "version": "1.0.12"
     },
     {
       "name": "site",
@@ -2904,7 +2904,7 @@
       "name": "@mcptoolshop/shipcheck",
       "purl": "pkg:npm/%40mcptoolshop/shipcheck",
       "repository": "https://github.com/mcp-tool-shop-org/shipcheck",
-      "version": "1.0.11"
+      "version": "1.0.12"
     }
   ],
   "submodules": [],

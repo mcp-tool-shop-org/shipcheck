@@ -1,11 +1,11 @@
 ---
 title: Handbook
-description: Complete guide to applying @mcptoolshop/shipcheck v1.0.11 product standards and release gates.
+description: Complete guide to applying @mcptoolshop/shipcheck v1.0.12 product standards and release gates.
 sidebar:
   order: 0
 ---
 
-Welcome to the Shipcheck handbook — the complete guide to applying `@mcptoolshop/shipcheck` v1.0.11 product standards and release gates to any repository.
+Welcome to the Shipcheck handbook — the complete guide to applying `@mcptoolshop/shipcheck` v1.0.12 product standards and release gates to any repository.
 
 <div class="sc-cta-row">
   <a class="sc-cta-primary" href="/shipcheck/handbook/getting-started/">Getting Started →</a>
@@ -15,7 +15,7 @@ Welcome to the Shipcheck handbook — the complete guide to applying `@mcptoolsh
 
 ## Gate architecture
 
-Shipcheck v1.0.11 organizes release readiness across four complementary gate tiers:
+Shipcheck v1.0.12 organizes release readiness across four complementary gate tiers:
 
 <div class="sc-gate-grid">
   <div class="sc-gate-card">

@@ -32,7 +32,7 @@
     "fileCounts": {
       "added": 0,
       "assigned": 0,
-      "changed": 2,
+      "changed": 6,
       "moved": 0,
       "parts": 2,
       "removed": 0,
@@ -41,13 +41,13 @@
     "items": [
       {
         "kind": "counts",
-        "sentence": "Nothing structural changed since 2026-12-29; 2 files changed content.",
+        "sentence": "Nothing structural changed since 2026-12-29; 6 files changed content.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "c407f5cd07b157b83fa3c25bbcf0015175e53f55",
-      "generatedAt": "2026-12-29T18:16:56.251Z"
+      "commit": "e6743053e28987c027db624b5a73b197a529ed5a",
+      "generatedAt": "2026-12-29T21:31:51.726Z"
     },
     "unchanged": true
   },
@@ -57,7 +57,7 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 0 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 1,
-  "commit": "e6743053e28987c027db624b5a73b197a529ed5a",
+  "commit": "856f301457843b3725eec12340ac7da2675cc275",
   "defaultBranch": "main",
   "derived": "10 parts, mostly Markdown (80 files); code in JavaScript (7), Astro (2), CSS (2) and TypeScript (2). Work enters through 6 doors; CI and Release each reach 2 parts, and CI is followed because a pull request goes through it. It publishes to npm. It deploys a site to GitHub Pages. People run shipcheck.",
   "doors": [
@@ -277,7 +277,7 @@
   ],
   "engine": "1.28.0",
   "generated": [],
-  "generatedAt": "2026-12-29T21:31:51.726Z",
+  "generatedAt": "2026-12-29T21:34:59.480Z",
   "limits": [
     "1 write and 2 reads use paths built at run time and are not named here.",
     "4 writes and 31 reads go to the directory the command is run in, not to this repository.",
