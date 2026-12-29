@@ -1,14 +1,14 @@
 # shipcheck: how it works
 
-Mapped at 2026-12-29 from commit e674305 by Atlas 1.28.0.
+Mapped at 2026-12-29 from commit 856f301 by Atlas 1.28.0.
 
 ## What this is
 
 10 parts, mostly Markdown (80 files); code in JavaScript (7), Astro (2), CSS (2) and TypeScript (2). Work enters through 6 doors; CI and Release each reach 2 parts, and CI is followed because a pull request goes through it. It publishes to npm. It deploys a site to GitHub Pages. People run shipcheck.
 
-## What changed since 2026-12-29 (c407f5c)
+## What changed since 2026-12-29 (e674305)
 
-Nothing structural changed since 2026-12-29; 2 files changed content.
+Nothing structural changed since 2026-12-29; 6 files changed content.
 
 ## What comes in
 

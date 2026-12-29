@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.0.12] - 2026-12-29
+
+### Security
+
+- **Isolated `npm audit` and child process environments from untrusted `.npmrc` files (`#48`).** Added allowlisted `buildSanitizedChildEnv` stripping secret/token/auth/proxy and `npm_config_*` env vars across `defaultAuditRunner`, `defaultPackRunner`, `defaultListTags`, and `parseGitRemote`; `defaultAuditRunner` stages only containment-verified `package.json` + lockfiles into a clean temp directory with distinct empty `user.npmrc` / `global.npmrc`, `--ignore-scripts`, and pinned `--registry=https://registry.npmjs.org`.
+
 ## [1.0.11] - 2026-12-29
 
 ### Security & Performance

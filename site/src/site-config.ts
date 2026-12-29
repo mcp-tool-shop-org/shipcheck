@@ -12,7 +12,7 @@ export const config: SiteConfig = {
   footerText: 'MIT Licensed — built by <a href="https://mcp-tool-shop.github.io/" style="color:var(--color-muted);text-decoration:underline">MCP Tool Shop</a>',
 
   hero: {
-    badge: 'v1.0.11 · Node 18+ · MIT',
+    badge: 'v1.0.12 · Node 18+ · MIT',
     headline: 'Ship products,',
     headlineAccent: 'not prototypes.',
     description: '31 hard-gate items (A–D), 4 soft-gate items (E), optional verification gates F–G (dogfood, front-door), and executed artifact gates H–M (pack, secrets, manifest, security-docs, ci, deps). Define what "done" means before anything ships.',
