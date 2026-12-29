@@ -1,14 +1,14 @@
 # shipcheck: how it works
 
-Mapped at 2026-12-29 from commit 856f301 by Atlas 1.28.0.
+Mapped at 2026-12-29 from commit fa4a783 by Atlas 1.28.0.
 
 ## What this is
 
 10 parts, mostly Markdown (80 files); code in JavaScript (7), Astro (2), CSS (2) and TypeScript (2). Work enters through 6 doors; CI and Release each reach 2 parts, and CI is followed because a pull request goes through it. It publishes to npm. It deploys a site to GitHub Pages. People run shipcheck.
 
-## What changed since 2026-12-29 (e674305)
+## What changed since 2026-12-29 (856f301)
 
-Nothing structural changed since 2026-12-29; 6 files changed content.
+Nothing structural changed since 2026-12-29; 3 files changed content.
 
 ## What comes in
 
@@ -86,7 +86,7 @@ Start at bin/shipcheck.mjs to follow one run of shipcheck end to end. This path 
 - 20 reads go to a path their caller passes, not to this repository.
 - 3 writes go to a temporary directory, not to this repository.
 - 1 read goes to the directory the command is run in or a path its caller passes, not to this repository.
-- 3 commands are built at run time and not followed, 1 of them in tests.
+- 2 commands are built at run time and not followed, 1 of them in tests.
 - Statistics confidence is low: fewer than 25 source files reach 10 revisions in the window.
 
 Regenerate with `npx --yes @dogfood-lab/atlas map`.

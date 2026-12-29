@@ -276,7 +276,7 @@
     },
     {
       "dynamicReads": 2,
-      "dynamicSpawns": 2,
+      "dynamicSpawns": 1,
       "dynamicSpawnsInTests": 0,
       "dynamicWrites": 1,
       "entryPoints": [
@@ -379,92 +379,97 @@
               "line": 776
             },
             {
-              "in": "runPublishGate",
+              "in": "defaultPackRunner",
               "kind": "catch",
-              "line": 848
+              "line": 807
+            },
+            {
+              "in": "defaultPackRunner",
+              "kind": "throw",
+              "line": 809
+            },
+            {
+              "in": "packPackages",
+              "kind": "catch",
+              "line": 826
             },
             {
               "in": "defaultSecretFileReader",
               "kind": "catch",
-              "line": 997
-            },
-            {
-              "in": "runSecretsGate",
-              "kind": "catch",
-              "line": 1017
+              "line": 1012
             },
             {
               "in": "defaultReadPyproject",
               "kind": "catch",
-              "line": 1135
+              "line": 1149
             },
             {
               "in": "defaultListTags",
               "kind": "catch",
-              "line": 1152
+              "line": 1166
             },
             {
               "in": "defaultDocReader",
               "kind": "catch",
-              "line": 1325
+              "line": 1339
             },
             {
               "in": "defaultReadWorkflows",
               "kind": "catch",
-              "line": 1459
+              "line": 1473
             },
             {
               "in": "defaultReadWorkflows",
               "kind": "catch",
-              "line": 1462
+              "line": 1476
             },
             {
               "in": "checkProvenancePublished",
               "kind": "catch",
-              "line": 1500
+              "line": 1514
             },
             {
               "in": "walk",
               "kind": "catch",
-              "line": 1644
+              "line": 1658
             },
             {
               "in": "copyFileIfContained",
               "kind": "catch",
-              "line": 1657
+              "line": 1671
             },
             {
               "in": "defaultAuditRunner",
               "kind": "catch",
-              "line": 1701
+              "line": 1715
             },
             {
               "in": "defaultAuditRunner",
               "kind": "catch",
-              "line": 1704
+              "line": 1718
             },
             {
               "in": "defaultAlertsChecker",
               "kind": "catch",
-              "line": 1729
+              "line": 1743
             },
             {
               "in": "parseGitRemote",
               "kind": "catch",
-              "line": 1751
+              "line": 1765
             },
             {
               "in": "runDepsGate",
               "kind": "throw",
-              "line": 1818
+              "line": 1832
             },
             {
               "in": "isMainModule",
               "kind": "catch",
-              "line": 2014
+              "line": 2028
             }
           ],
-          "hash": "2dd23f6b52a769caa23006aa2e5f824a41f7d0f140e878e5d98f9bfcb2f48f4b",
+          "hash": "7e9555fc1aa8d68370565add18ede8163aa5c957a0966d5f7daee965077ca8a9",
           "importNames": [
             {
               "form": "dynamic",
@@ -1177,7 +1182,7 @@
           "testFramework": "node --test"
         },
         {
-          "hash": "1c1c7c2c70e2a5faae37186035e31decccd23f88fad417dcb9ca3f023622ee4b",
+          "hash": "d10a43302914c2f6f77d937a1d9505db929b7c69ffec4550e10c42a990960e07",
           "importNames": [
             {
               "form": "import",
@@ -1213,7 +1218,7 @@
           "testFramework": "node --test"
         },
         {
-          "hash": "ed4fdfc90d3c402cfb615cfb5fb397303de3e6a89033cacf6435161e2ad44d5f",
+          "hash": "bdcdefc3c196836fd4c8364b120fee6431d52dc6f58a134937b3b00943db9691",
           "importsFiles": [
             "bin/shipcheck.mjs"
           ],
@@ -2479,7 +2484,7 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "856f301457843b3725eec12340ac7da2675cc275",
+    "commit": "fa4a783365a411627661472f0806b8cb1edeedcc",
     "tracked": 109
   },
   "landings": [
