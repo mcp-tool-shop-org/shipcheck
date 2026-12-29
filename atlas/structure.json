@@ -240,20 +240,28 @@
       "externals": 0,
       "files": [
         {
-          "hash": "4820342e9aeaa4b5e878e2bdc8c571fb9e62d8eb69ddde8367e0a723701547e9",
+          "hash": "581d278b4449324b62a6c255c72e1fea88786cd260aa2aaa0282fa48eb8f1cff",
+          "path": ".github/dependabot.yml"
+        },
+        {
+          "hash": "5a9ca9103ba5b07af6d12420ac4b6d9afaaf53b0967e74994d26ae9439d16b00",
           "path": ".github/workflows/ci.yml"
         },
         {
-          "hash": "739093d16fb9d181371c2bcb655a06fd76d86b23273a4f15fc37ec20d3bea99b",
+          "hash": "45f8d6b1903c429db55d9a9a8179f79946f08d5f35ca5fbd459525a90c1ff60a",
           "path": ".github/workflows/pages.yml"
         },
         {
-          "hash": "a1e26e2eb1fceaac1ea8dd08c101a2c3e93cebdd01d772b3136b5c9646c4798d",
+          "hash": "2f19a7a4390856f8d6625c73d6a006eefadbd27db5bfea024a03e8b336ea7d7d",
           "path": ".github/workflows/release.yml"
         },
         {
-          "hash": "393a8db5fe330a3d5480362f5331efc4c383b868272cafd63b7e990eadfcf14e",
+          "hash": "1ae84a81584b736f9692e2d123bc8163ce579e280b17352e8d1bc9a4a04992e1",
           "path": ".github/workflows/repomesh-broadcast.yml"
+        },
+        {
+          "hash": "ad6065b209d5e1993750a77fb5673853922690e6a04e263fd3e0559a55ed479d",
+          "path": ".github/workflows/scorecard.yml"
         }
       ],
       "globs": [
@@ -268,7 +276,7 @@
     },
     {
       "dynamicReads": 2,
-      "dynamicSpawns": 0,
+      "dynamicSpawns": 1,
       "dynamicSpawnsInTests": 0,
       "dynamicWrites": 0,
       "entryPoints": [
@@ -323,99 +331,104 @@
             {
               "in": "runFrontDoorGate",
               "kind": "catch",
-              "line": 431
+              "line": 448
             },
             {
               "in": "runFrontDoorGate",
               "kind": "catch",
-              "line": 452
+              "line": 469
             },
             {
               "in": "readJsonSafe",
               "kind": "catch",
-              "line": 543
+              "line": 560
             },
             {
               "in": "expandWorkspaceGlob",
               "kind": "catch",
-              "line": 556
+              "line": 573
             },
             {
               "in": "runPublishGate",
               "kind": "catch",
-              "line": 642
+              "line": 671
             },
             {
               "in": "defaultSecretFileReader",
               "kind": "catch",
-              "line": 789
+              "line": 818
             },
             {
               "in": "runSecretsGate",
               "kind": "catch",
-              "line": 809
+              "line": 838
             },
             {
               "in": "defaultReadPyproject",
               "kind": "catch",
-              "line": 925
+              "line": 956
             },
             {
               "in": "defaultListTags",
               "kind": "catch",
-              "line": 938
+              "line": 969
             },
             {
               "in": "defaultDocReader",
               "kind": "catch",
-              "line": 1111
+              "line": 1142
             },
             {
               "in": "defaultReadWorkflows",
               "kind": "catch",
-              "line": 1240
+              "line": 1276
             },
             {
               "in": "defaultReadWorkflows",
               "kind": "catch",
-              "line": 1243
+              "line": 1279
             },
             {
               "in": "checkProvenancePublished",
               "kind": "catch",
-              "line": 1277
+              "line": 1316
             },
             {
               "in": "walk",
               "kind": "catch",
-              "line": 1408
+              "line": 1453
             },
             {
               "in": "defaultAuditRunner",
               "kind": "catch",
-              "line": 1423
+              "line": 1468
             },
             {
               "in": "defaultAuditRunner",
               "kind": "catch",
-              "line": 1426
+              "line": 1471
             },
             {
               "in": "defaultAlertsChecker",
               "kind": "catch",
-              "line": 1439
+              "line": 1484
             },
             {
               "in": "parseGitRemote",
               "kind": "catch",
-              "line": 1449
+              "line": 1494
+            },
+            {
+              "in": "isMainModule",
+              "kind": "catch",
+              "line": 1724
             }
           ],
-          "hash": "c50675f7fe91d51396c726f3ed77a23913ee19b3bdc3ce233d64f9536b2a2597",
+          "hash": "4d0cc9e2d3653ba2c53fc3e64fc3c68024dff2ffe805ac9ac7d045db1a2a32e9",
           "importNames": [
             {
               "form": "dynamic",
-              "line": 426,
+              "line": 443,
               "names": [
                 {
                   "name": "*"
@@ -576,7 +589,7 @@
       "testRunners": [
         "node --test"
       ],
-      "testedBy": 3,
+      "testedBy": 4,
       "unresolvedSites": 0
     },
     {
@@ -657,7 +670,7 @@
       "externals": 0,
       "files": [
         {
-          "hash": "83574436d0a849a6a58c7be7a603464dc17f79a7a727ecf4c6a06bb2a9660286",
+          "hash": "0d40361b90c58dc539892485e55278b48cd1c5928560ff507f44216d3bb04d54",
           "path": ".gitignore"
         },
         {
@@ -665,8 +678,12 @@
           "path": "ADOPTION.md"
         },
         {
-          "hash": "8320093c9a1ebac3c7f1c32c3192f2ddf5c416f0f6fcbf85843969ccbcc1233f",
+          "hash": "81e8b575b2d09bde82d935989501427f01614e7f8cd08c8cbbbaba2c4325aa2c",
           "path": "CHANGELOG.md"
+        },
+        {
+          "hash": "14e98d279e5ba2e39bff40318155c3ffc801e2e031a5830129c24a427f61ff3b",
+          "path": "CONTRIBUTING.md"
         },
         {
           "hash": "c0b27e5c00795ce1c2f6866bcd4c9235468646cc2a2a4bbdd61cc6928bb24949",
@@ -693,7 +710,7 @@
           "path": "README.ja.md"
         },
         {
-          "hash": "094c635fd2c76916c78df1f3bb3b7255e44b298bfc1eb0da0afc831f34657e24",
+          "hash": "ab2e5008a02c374da42c5ad56f3defdfbed9e994bbc4cc66f2395590d6e69ca6",
           "path": "README.md"
         },
         {
@@ -709,7 +726,7 @@
           "path": "SCORECARD.md"
         },
         {
-          "hash": "52ce16fd1a38acb96cbb49286f1a0814c110d7220ed68c7969d770c736921b67",
+          "hash": "e27c95b57e921f8da7184c8cb9f90fce8099c9e6604fbf6a11e3f11d68864f01",
           "path": "SECURITY.md"
         },
         {
@@ -721,11 +738,11 @@
           "path": "codecov.yml"
         },
         {
-          "hash": "a2fe92361523b2df7aa9742aef357729641083b9e300434a8c4a19327801b82a",
+          "hash": "b506d9bb3789688b795664efbf014b8e7dbe0a7cbfedec326415767bff62c1a5",
           "path": "package-lock.json"
         },
         {
-          "hash": "e3588af2ec3f7bbdfe3485dfd75e4f344863aa3ff2c98f397f589d608c566c1c",
+          "hash": "504595774e71e4bd78b62df07c4810a82b4231bbb2465c7d3547efa545c49f54",
           "path": "package.json"
         }
       ],
@@ -749,7 +766,7 @@
       "externals": 0,
       "files": [
         {
-          "hash": "1b74e64b92be7c08aa974c62a2918a457911e8bb034e924c127c1245501971b8",
+          "hash": "8132278901c954c7ec01c14a731b348439dadcd3367fb160ad90c7b3a5b6b32b",
           "importNames": [
             {
               "form": "import",
@@ -805,12 +822,40 @@
           "path": "site/astro.config.mjs"
         },
         {
-          "hash": "630c083d9221d748b6a7b00202a8b84eeee97bd0f1b868df72de995c8934c642",
+          "hash": "2441c9bc9d968c2fd81362c9b445538f22feca49e89d34930f54269c0a9a1098",
           "path": "site/package-lock.json"
         },
         {
-          "hash": "053023d981c98371fcb90e215685d3bff095ff20698dd1e440be057aab4da664",
+          "hash": "d765e9e9936914bebe112d59057c022ac59a6274678acff3064ea2908810a732",
           "path": "site/package.json"
+        },
+        {
+          "hash": "5bb94cbc76786547ba3d7507352f807541e735243e7ec2eb89db7241e60f8ad7",
+          "path": "site/public/favicon.svg"
+        },
+        {
+          "hash": "4a7b60c965c8e1a96f494751e78b4a08b77702dcd029e7c671730414cc371c71",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 2,
+              "names": [
+                {
+                  "name": "default"
+                }
+              ],
+              "purl": "pkg:npm/%40astrojs/starlight",
+              "specifier": "@astrojs/starlight/components/Search.astro",
+              "typeOnly": false
+            }
+          ],
+          "packages": [
+            {
+              "manifest": "site/package.json",
+              "purl": "pkg:npm/%40astrojs/starlight"
+            }
+          ],
+          "path": "site/src/components/Search.astro"
         },
         {
           "constantOnly": true,
@@ -858,11 +903,11 @@
           "path": "site/src/content/docs/handbook/error-contract.md"
         },
         {
-          "hash": "7957d5e42ef56f310ddec6081dc2e3c7b37827fdacf4468c9d9362761c6478bd",
+          "hash": "155a0acc373d9cee90142515760fbef3f48ff3627621a1d7e8268f80cc6adb75",
           "path": "site/src/content/docs/handbook/getting-started.md"
         },
         {
-          "hash": "588d2f31e908d6c22d3d070c95f75c4176e6df10cdf6ebdee364cacb9b190f75",
+          "hash": "68b24b1f916b4f40ce4340cf576ab5c0b672350e374752dbb06bcbf4b24cb62e",
           "path": "site/src/content/docs/handbook/index.md"
         },
         {
@@ -874,7 +919,7 @@
           "path": "site/src/content/docs/handbook/ship-gate.md"
         },
         {
-          "hash": "391533713539035d3c92282579d43de0f137067867fdb502d7eaea3c74601d2a",
+          "hash": "b000882d2f7be02eff8314c0257eec060ed8092fc5ae24764fde0584f31a6d2d",
           "importNames": [
             {
               "form": "import",
@@ -979,7 +1024,7 @@
         },
         {
           "constantOnly": true,
-          "hash": "109f37ae26de60b84ee2d631d56d247dc2a7c03960a1b337df1c3e4f514381b7",
+          "hash": "3d77ca09a87644a7ab245cef00ee93c1bea6a075e5dfbdfb09294234748f2d6f",
           "importNames": [
             {
               "form": "import",
@@ -1004,11 +1049,11 @@
           "path": "site/src/site-config.ts"
         },
         {
-          "hash": "29ee8df91833e694bdba973126b34a6177de4cf01dab6d9ef7d3126e8e2b67fb",
+          "hash": "34a0c991f89bd2ccdde0278d8839569e9f91675b5ffe705864ff2058f85ba2e1",
           "path": "site/src/styles/global.css"
         },
         {
-          "hash": "0d11beabe574a2269bdaa467f06d03254f61512b287b43d6205d8d46d28f9270",
+          "hash": "93a8a879a8b5dd13c3917d2ae203daf3d5667b8e4cd535750c6f846de5856cac",
           "path": "site/src/styles/starlight-custom.css"
         },
         {
@@ -1067,8 +1112,8 @@
     },
     {
       "dynamicReads": 0,
-      "dynamicSpawns": 0,
-      "dynamicSpawnsInTests": 0,
+      "dynamicSpawns": 1,
+      "dynamicSpawnsInTests": 1,
       "dynamicWrites": 0,
       "entryPoints": [],
       "externals": 0,
@@ -1082,6 +1127,42 @@
           "spawns": [
             "bin/shipcheck.mjs"
           ],
+          "testFramework": "node --test"
+        },
+        {
+          "hash": "1c1c7c2c70e2a5faae37186035e31decccd23f88fad417dcb9ca3f023622ee4b",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 7,
+              "names": [
+                {
+                  "name": "default"
+                }
+              ],
+              "purl": "pkg:npm/fast-check",
+              "specifier": "fast-check",
+              "typeOnly": false
+            }
+          ],
+          "importsFiles": [
+            "bin/shipcheck.mjs"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/fast-check"
+            }
+          ],
+          "path": "test/fuzz.test.js",
+          "spawns": [
+            "bin/shipcheck.mjs"
+          ],
+          "testFramework": "node --test"
+        },
+        {
+          "hash": "8f8f4d057ace9c9a88593e327a12b9d6ee0ff49e9a6a7108e92b8c80a38738b9",
+          "path": "test/repomesh-broadcast.test.mjs",
           "testFramework": "node --test"
         },
         {
@@ -1126,6 +1207,14 @@
           "dir": "",
           "job": "verify",
           "programs": [
+            "npm"
+          ],
+          "step": "Install dependencies"
+        },
+        {
+          "dir": "",
+          "job": "verify",
+          "programs": [
             "npx"
           ],
           "step": "Atlas check"
@@ -1136,7 +1225,7 @@
           "programs": [
             "npm"
           ],
-          "step": "3"
+          "step": "4"
         },
         {
           "dir": "",
@@ -1152,7 +1241,7 @@
           "programs": [
             "npm"
           ],
-          "step": "7"
+          "step": "Verify (shipcheck self-audit)"
         },
         {
           "dir": "",
@@ -1160,7 +1249,7 @@
           "programs": [
             "npm"
           ],
-          "step": "8"
+          "step": "Dependency audit (root)"
         },
         {
           "dir": "",
@@ -1168,7 +1257,15 @@
           "programs": [
             "npm"
           ],
-          "step": "9"
+          "step": "Dependency audit (site)"
+        },
+        {
+          "dir": "",
+          "job": "verify",
+          "programs": [
+            "npm"
+          ],
+          "step": "Verify tarball shape"
         },
         {
           "dir": "",
@@ -1283,13 +1380,13 @@
             {
               "ranges": [
                 {
-                  "from": "22",
-                  "range": ">=22.0.0 <23.0.0-0"
+                  "from": "24",
+                  "range": ">=24.0.0 <25.0.0-0"
                 }
               ],
               "step": "1",
               "uses": "actions/setup-node",
-              "version": "22"
+              "version": "24"
             }
           ]
         },
@@ -1328,13 +1425,13 @@
             {
               "ranges": [
                 {
-                  "from": "22",
-                  "range": ">=22.0.0 <23.0.0-0"
+                  "from": "24",
+                  "range": ">=24.0.0 <25.0.0-0"
                 }
               ],
               "step": "1",
               "uses": "actions/setup-node",
-              "version": "22"
+              "version": "24"
             }
           ]
         }
@@ -1364,7 +1461,7 @@
         {
           "boundary": "test",
           "depth": 0,
-          "files": 3
+          "files": 5
         }
       ],
       "readers": [],
@@ -1385,14 +1482,37 @@
           "runKind": "executes"
         },
         {
-          "directory": true,
           "job": "verify",
           "matched": true,
-          "path": "test/",
+          "path": "test/front-door.test.mjs",
+          "runKind": "executes"
+        },
+        {
+          "job": "verify",
+          "matched": true,
+          "path": "test/fuzz.test.js",
+          "runKind": "executes"
+        },
+        {
+          "job": "verify",
+          "matched": true,
+          "path": "test/repomesh-broadcast.test.mjs",
+          "runKind": "executes"
+        },
+        {
+          "job": "verify",
+          "matched": true,
+          "path": "test/shipcheck.test.mjs",
+          "runKind": "executes"
+        },
+        {
+          "job": "verify",
+          "matched": true,
+          "path": "test/version.test.mjs",
           "runKind": "executes"
         }
       ],
-      "runsCount": 2,
+      "runsCount": 6,
       "secrets": [
         "DOGFOOD_TOKEN"
       ],
@@ -1410,11 +1530,11 @@
       "tests": [
         {
           "coverage": true,
-          "files": 3,
+          "files": 5,
           "job": "verify",
           "junit": true,
           "runner": "node --test",
-          "step": "3",
+          "step": "4",
           "through": [
             "npm test"
           ]
@@ -1422,6 +1542,9 @@
       ],
       "triggers": [
         {
+          "branches": [
+            "main"
+          ],
           "event": "pull_request"
         },
         {
@@ -1500,13 +1623,13 @@
             {
               "ranges": [
                 {
-                  "from": "22",
-                  "range": ">=22.0.0 <23.0.0-0"
+                  "from": "24",
+                  "range": ">=24.0.0 <25.0.0-0"
                 }
               ],
               "step": "1",
               "uses": "actions/setup-node",
-              "version": "22"
+              "version": "24"
             }
           ]
         },
@@ -1543,7 +1666,7 @@
         {
           "boundary": "site",
           "depth": 0,
-          "files": 5
+          "files": 6
         }
       ],
       "readers": [],
@@ -1605,7 +1728,15 @@
       "commands": [
         {
           "dir": "",
-          "job": "publish",
+          "job": "verify",
+          "programs": [
+            "echo"
+          ],
+          "step": "Resolve release tag"
+        },
+        {
+          "dir": "",
+          "job": "verify",
           "programs": [
             "echo",
             "node"
@@ -1614,7 +1745,15 @@
         },
         {
           "dir": "",
-          "job": "publish",
+          "job": "verify",
+          "programs": [
+            "npm"
+          ],
+          "step": "Install dependencies"
+        },
+        {
+          "dir": "",
+          "job": "verify",
           "programs": [
             "npm"
           ],
@@ -1622,7 +1761,7 @@
         },
         {
           "dir": "",
-          "job": "publish",
+          "job": "verify",
           "programs": [
             "npm"
           ],
@@ -1630,15 +1769,23 @@
         },
         {
           "dir": "",
-          "job": "publish",
+          "job": "verify",
           "programs": [
             "npm"
           ],
-          "step": "Dependency audit"
+          "step": "Dependency audit (root)"
         },
         {
           "dir": "",
-          "job": "publish",
+          "job": "verify",
+          "programs": [
+            "npm"
+          ],
+          "step": "Dependency audit (site)"
+        },
+        {
+          "dir": "",
+          "job": "verify",
           "programs": [
             "npm"
           ],
@@ -1646,31 +1793,119 @@
         },
         {
           "dir": "",
-          "job": "publish",
-          "programs": [
-            "echo",
-            "mkdir",
-            "npm",
-            "popd",
-            "pushd"
-          ],
-          "step": "Install npm >= 11.5 in sandbox for OIDC trusted-publishing auth"
-        },
-        {
-          "dir": "",
-          "job": "publish",
+          "job": "stage-draft",
           "programs": [
             "npm"
           ],
+          "step": "Install dependencies"
+        },
+        {
+          "dir": "",
+          "job": "stage-draft",
+          "programs": [
+            "cat",
+            "mkdir",
+            "npm",
+            "popd",
+            "pushd",
+            "sha256sum"
+          ],
+          "step": "Pack release tarball and checksums"
+        },
+        {
+          "dir": "",
+          "job": "stage-draft",
+          "programs": [
+            "cosign",
+            "ls"
+          ],
+          "step": "Keyless Cosign sign release artifacts (.sigstore.json)"
+        },
+        {
+          "dir": "",
+          "job": "stage-draft",
+          "programs": [
+            "1",
+            "echo",
+            "gh",
+            "mktemp",
+            "node",
+            "rm"
+          ],
+          "step": "Extract release notes and create draft GitHub Release"
+        },
+        {
+          "dir": "",
+          "job": "publish-npm",
+          "programs": [
+            "sed"
+          ],
+          "step": "Strip _authToken from npmrc so OIDC can exchange"
+        },
+        {
+          "dir": "",
+          "job": "publish-npm",
+          "programs": [
+            "echo",
+            "node",
+            "npm"
+          ],
+          "step": "Verify bundled npm supports OIDC trusted publishing (>= 11.5.0)"
+        },
+        {
+          "dir": "",
+          "job": "publish-npm",
+          "programs": [
+            "npm"
+          ],
+          "step": "Install dependencies"
+        },
+        {
+          "dir": "",
+          "job": "publish-npm",
+          "programs": [
+            "1",
+            "echo",
+            "npm"
+          ],
           "step": "Publish to npm with provenance (OIDC trusted publisher)"
+        },
+        {
+          "dir": "",
+          "job": "publish-release",
+          "programs": [
+            "gh"
+          ],
+          "step": "Publish draft GitHub Release"
         }
       ],
       "elsewhere": [],
       "file": ".github/workflows/release.yml",
+      "gated": [
+        {
+          "jobs": [
+            "publish-npm",
+            "publish-release",
+            "stage-draft"
+          ],
+          "pushes": false,
+          "sends": [
+            "publishesTo:npm",
+            "packages:{\"dir\":\"\",\"name\":\"@mcptoolshop/shipcheck\",\"registry\":\"npm\"}",
+            "releases"
+          ],
+          "stages": [],
+          "when": {
+            "inputs": {
+              "dry_run": false
+            }
+          }
+        }
+      ],
       "jobs": [
         {
           "basis": "declared",
-          "name": "publish",
+          "name": "verify",
           "runsOn": [
             {
               "labels": [
@@ -1687,13 +1922,87 @@
             {
               "ranges": [
                 {
-                  "from": "22",
-                  "range": ">=22.0.0 <23.0.0-0"
+                  "from": "24",
+                  "range": ">=24.0.0 <25.0.0-0"
                 }
               ],
               "step": "1",
               "uses": "actions/setup-node",
-              "version": "22"
+              "version": "24"
+            }
+          ]
+        },
+        {
+          "basis": "declared",
+          "name": "stage-draft",
+          "runsOn": [
+            {
+              "labels": [
+                "ubuntu-latest"
+              ],
+              "platform": {
+                "cpu": "x64",
+                "libc": "glibc",
+                "os": "linux"
+              }
+            }
+          ],
+          "setup": [
+            {
+              "ranges": [
+                {
+                  "from": "24",
+                  "range": ">=24.0.0 <25.0.0-0"
+                }
+              ],
+              "step": "1",
+              "uses": "actions/setup-node",
+              "version": "24"
+            }
+          ]
+        },
+        {
+          "basis": "declared",
+          "name": "publish-npm",
+          "runsOn": [
+            {
+              "labels": [
+                "ubuntu-latest"
+              ],
+              "platform": {
+                "cpu": "x64",
+                "libc": "glibc",
+                "os": "linux"
+              }
+            }
+          ],
+          "setup": [
+            {
+              "ranges": [
+                {
+                  "from": "24",
+                  "range": ">=24.0.0 <25.0.0-0"
+                }
+              ],
+              "step": "1",
+              "uses": "actions/setup-node",
+              "version": "24"
+            }
+          ]
+        },
+        {
+          "basis": "declared",
+          "name": "publish-release",
+          "runsOn": [
+            {
+              "labels": [
+                "ubuntu-latest"
+              ],
+              "platform": {
+                "cpu": "x64",
+                "libc": "glibc",
+                "os": "linux"
+              }
             }
           ]
         }
@@ -1701,13 +2010,19 @@
       "landings": [],
       "mentions": [
         {
-          "job": "publish",
+          "job": "stage-draft",
+          "path": "CHANGELOG.md"
+        },
+        {
+          "job": "verify",
           "path": "package.json"
         }
       ],
       "name": "Release",
       "permissions": [
+        "attestations:write",
         "contents:read",
+        "contents:write",
         "id-token:write"
       ],
       "programs": [
@@ -1723,50 +2038,68 @@
         {
           "boundary": "test",
           "depth": 0,
-          "files": 3
+          "files": 5
         }
       ],
       "readers": [],
       "runs": [
         {
-          "job": "publish",
+          "job": "verify",
           "path": "bin/shipcheck.mjs",
           "runKind": "executes"
         },
         {
-          "directory": true,
-          "job": "publish",
+          "job": "verify",
           "matched": true,
-          "path": "test/",
+          "path": "test/front-door.test.mjs",
+          "runKind": "executes"
+        },
+        {
+          "job": "verify",
+          "matched": true,
+          "path": "test/fuzz.test.js",
+          "runKind": "executes"
+        },
+        {
+          "job": "verify",
+          "matched": true,
+          "path": "test/repomesh-broadcast.test.mjs",
+          "runKind": "executes"
+        },
+        {
+          "job": "verify",
+          "matched": true,
+          "path": "test/shipcheck.test.mjs",
+          "runKind": "executes"
+        },
+        {
+          "job": "verify",
+          "matched": true,
+          "path": "test/version.test.mjs",
           "runKind": "executes"
         }
       ],
-      "runsCount": 2,
+      "runsCount": 6,
       "secrets": [],
       "sends": {
+        "assets": [
+          "file:dist-tarballs/*",
+          "files"
+        ],
         "deploysPages": false,
         "dispatchesTo": [],
         "opensIssues": false,
         "opensIssuesOnFailure": false,
         "opensPullRequests": false,
-        "packages": [
-          {
-            "dir": "",
-            "name": "@mcptoolshop/shipcheck",
-            "registry": "npm"
-          }
-        ],
-        "publishes": true,
-        "publishesTo": [
-          "npm"
-        ],
+        "publishes": false,
+        "publishesTo": [],
         "releases": false
       },
       "stages": [],
       "tests": [
         {
-          "files": 3,
-          "job": "publish",
+          "files": 5,
+          "job": "verify",
           "runner": "node --test",
           "step": "Test",
           "through": [
@@ -1776,9 +2109,9 @@
       ],
       "triggers": [
         {
-          "event": "release",
-          "types": [
-            "published"
+          "event": "push",
+          "tags": [
+            "v*"
           ]
         },
         {
@@ -1786,10 +2119,12 @@
         }
       ],
       "uses": [
+        "actions/attest-build-provenance",
         "actions/checkout",
-        "actions/setup-node"
+        "actions/setup-node",
+        "sigstore/cosign-installer"
       ],
-      "usesWorkflowToken": false
+      "usesWorkflowToken": true
     },
     {
       "checksCount": 1,
@@ -1800,15 +2135,7 @@
           "programs": [
             "npm"
           ],
-          "step": "2"
-        },
-        {
-          "dir": "",
-          "job": "broadcast",
-          "programs": [
-            "npm"
-          ],
-          "step": "3"
+          "step": "Install dependencies"
         },
         {
           "dir": "",
@@ -1840,6 +2167,7 @@
             "awk",
             "cat",
             "echo",
+            "node",
             "sha256sum"
           ],
           "step": "Generate provenance"
@@ -1870,7 +2198,8 @@
             "cd",
             "gh",
             "git",
-            "printf"
+            "printf",
+            "trap"
           ],
           "step": "Append to ledger via PR"
         }
@@ -1906,13 +2235,13 @@
             {
               "ranges": [
                 {
-                  "from": "22",
-                  "range": ">=22.0.0 <23.0.0-0"
+                  "from": "24",
+                  "range": ">=24.0.0 <25.0.0-0"
                 }
               ],
               "step": "1",
               "uses": "actions/setup-node",
-              "version": "22"
+              "version": "24"
             }
           ]
         }
@@ -1972,18 +2301,80 @@
           ]
         }
       ],
-      "unresolvedExpressions": [
-        {
-          "adds": "words",
-          "job": "broadcast",
-          "step": "Append to ledger via PR"
-        }
-      ],
       "uses": [
         "actions/checkout",
         "actions/setup-node"
       ],
       "usesWorkflowToken": true
+    },
+    {
+      "checksCount": 0,
+      "commands": [],
+      "elsewhere": [],
+      "file": ".github/workflows/scorecard.yml",
+      "jobs": [
+        {
+          "basis": "declared",
+          "name": "analysis",
+          "runsOn": [
+            {
+              "labels": [
+                "ubuntu-latest"
+              ],
+              "platform": {
+                "cpu": "x64",
+                "libc": "glibc",
+                "os": "linux"
+              }
+            }
+          ]
+        }
+      ],
+      "landings": [],
+      "mentions": [],
+      "name": "OpenSSF Scorecard",
+      "permissions": [
+        "actions:read",
+        "contents:read",
+        "id-token:write",
+        "security-events:write"
+      ],
+      "pushes": false,
+      "reach": [],
+      "readers": [],
+      "runs": [],
+      "runsCount": 0,
+      "secrets": [],
+      "sends": {
+        "deploysPages": false,
+        "dispatchesTo": [],
+        "opensIssues": false,
+        "opensIssuesOnFailure": false,
+        "opensPullRequests": false,
+        "publishes": false,
+        "publishesTo": [],
+        "releases": false
+      },
+      "stages": [],
+      "triggers": [
+        {
+          "event": "branch_protection_rule"
+        },
+        {
+          "cron": "7 1 * * 6",
+          "event": "schedule"
+        },
+        {
+          "event": "workflow_dispatch"
+        }
+      ],
+      "uses": [
+        "actions/checkout",
+        "actions/upload-artifact",
+        "github/codeql-action/upload-sarif",
+        "ossf/scorecard-action"
+      ],
+      "usesWorkflowToken": false
     },
     {
       "checksCount": 0,
@@ -2041,15 +2432,39 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "cb693ae82a290bc2c04822cf49fedfb420f7dd3c",
-    "tracked": 102
+    "commit": "dea62a05087905108bc305a48942634a63be24a6",
+    "tracked": 109
   },
   "landings": [
     {
       "readers": [
         {
+          "by": "test/shipcheck.test.mjs",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
+        }
+      ],
+      "target": ".github/dependabot.yml",
+      "writers": []
+    },
+    {
+      "readers": [
+        {
           "by": ".github/workflows/repomesh-broadcast.yml",
           "confidence": "config"
+        },
+        {
+          "by": "test/repomesh-broadcast.test.mjs",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
+        },
+        {
+          "by": "test/repomesh-broadcast.test.mjs",
+          "call": "readFileSync",
+          "confidence": "ast",
+          "fromTests": true
         }
       ],
       "target": ".github/workflows/repomesh-broadcast.yml",
@@ -2057,6 +2472,10 @@
     },
     {
       "readers": [
+        {
+          "by": ".github/workflows/release.yml",
+          "confidence": "config"
+        },
         {
           "by": "test/version.test.mjs",
           "call": "readFileSync",
@@ -2069,6 +2488,12 @@
     },
     {
       "readers": [
+        {
+          "by": "test/fuzz.test.js",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
+        },
         {
           "by": "test/shipcheck.test.mjs",
           "call": "literal",
@@ -2088,6 +2513,12 @@
           "fromTests": true
         },
         {
+          "by": "test/fuzz.test.js",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
+        },
+        {
           "by": "test/shipcheck.test.mjs",
           "call": "literal",
           "confidence": "ast",
@@ -2099,6 +2530,12 @@
     },
     {
       "readers": [
+        {
+          "by": "test/fuzz.test.js",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
+        },
         {
           "by": "test/shipcheck.test.mjs",
           "call": "literal",
@@ -2139,6 +2576,12 @@
           "fromTests": true
         },
         {
+          "by": "test/fuzz.test.js",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
+        },
+        {
           "by": "test/shipcheck.test.mjs",
           "call": "literal",
           "confidence": "ast",
@@ -2156,6 +2599,12 @@
     },
     {
       "readers": [
+        {
+          "by": "test/fuzz.test.js",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
+        },
         {
           "by": "test/shipcheck.test.mjs",
           "call": "literal",
@@ -2188,6 +2637,12 @@
           "confidence": "weak"
         },
         {
+          "by": "test/fuzz.test.js",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
+        },
+        {
           "by": "test/shipcheck.test.mjs",
           "call": "literal",
           "confidence": "ast",
@@ -2201,6 +2656,17 @@
         }
       ],
       "target": "package.json",
+      "writers": []
+    },
+    {
+      "readers": [
+        {
+          "by": "CONTRIBUTING.md",
+          "call": "--prefix",
+          "confidence": "text"
+        }
+      ],
+      "target": "site",
       "writers": []
     },
     {
@@ -2296,7 +2762,7 @@
       "path": "package.json",
       "role": "root",
       "roleFrom": "the root manifest",
-      "version": "1.0.9"
+      "version": "1.0.10"
     },
     {
       "name": "site",
@@ -2309,6 +2775,16 @@
   ],
   "overlaps": [],
   "packageDependencies": [
+    {
+      "field": "devDependencies",
+      "kind": "registry",
+      "manifest": "package.json",
+      "name": "fast-check",
+      "purl": "pkg:npm/fast-check",
+      "range": "^4.11.0",
+      "version": "4.11.0",
+      "versionFrom": "package-lock.json"
+    },
     {
       "field": "peerDependencies",
       "kind": "registry",
@@ -2335,8 +2811,8 @@
       "manifest": "site/package.json",
       "name": "@mcptoolshop/site-theme",
       "purl": "pkg:npm/%40mcptoolshop/site-theme",
-      "range": "^2.2.0",
-      "version": "2.2.0",
+      "range": "^2.4.1",
+      "version": "2.4.1",
       "versionFrom": "site/package-lock.json"
     },
     {
@@ -2355,8 +2831,8 @@
       "manifest": "site/package.json",
       "name": "astro",
       "purl": "pkg:npm/astro",
-      "range": "^7.4.12",
-      "version": "7.4.12",
+      "range": "^7.4.14",
+      "version": "7.5.3",
       "versionFrom": "site/package-lock.json"
     },
     {
@@ -2381,11 +2857,11 @@
       "name": "@mcptoolshop/shipcheck",
       "purl": "pkg:npm/%40mcptoolshop/shipcheck",
       "repository": "https://github.com/mcp-tool-shop-org/shipcheck",
-      "version": "1.0.9"
+      "version": "1.0.10"
     }
   ],
   "submodules": [],
   "symlinks": [],
-  "testFiles": 3,
+  "testFiles": 5,
   "unassigned": []
 }

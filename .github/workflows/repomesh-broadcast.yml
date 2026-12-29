@@ -66,32 +66,45 @@ jobs:
           RUNNER_ARCH: ${{ runner.arch }}
           RUN_ID: ${{ github.run_id }}
         run: |
-          cat > /tmp/repomesh/provenance.json << PROVEOF
-          {
-            "_type": "https://slsa.dev/provenance/v1",
-            "subject": {
-              "repo": "${REPO_ID}",
-              "version": "${VERSION}",
-              "commit": "${COMMIT}"
+          cat > /tmp/repomesh/build-provenance.mjs << 'SCRIPT'
+          import fs from "node:fs";
+
+          const repoId = process.env.REPO_ID;
+          const version = process.env.VERSION;
+          const commit = process.env.COMMIT;
+          const runnerOs = process.env.RUNNER_OS;
+          const runnerArch = process.env.RUNNER_ARCH;
+          const runId = process.env.RUN_ID;
+
+          const provenance = {
+            _type: "https://slsa.dev/provenance/v1",
+            subject: {
+              repo: repoId,
+              version,
+              commit,
             },
-            "buildDefinition": {
-              "buildType": "https://github.com/actions/runner",
-              "externalParameters": {
-                "workflow": ".github/workflows/repomesh-broadcast.yml",
-                "trigger": "release:published"
-              }
-            },
-            "runDetails": {
-              "builder": {
-                "id": "https://github.com/actions/runner/${RUNNER_OS}/${RUNNER_ARCH}"
+            buildDefinition: {
+              buildType: "https://github.com/actions/runner",
+              externalParameters: {
+                workflow: ".github/workflows/repomesh-broadcast.yml",
+                trigger: "release:published",
               },
-              "metadata": {
-                "invocationId": "https://github.com/${REPO_ID}/actions/runs/${RUN_ID}",
-                "startedOn": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-              }
-            }
-          }
-          PROVEOF
+            },
+            runDetails: {
+              builder: {
+                id: `https://github.com/actions/runner/${runnerOs}/${runnerArch}`,
+              },
+              metadata: {
+                invocationId: `https://github.com/${repoId}/actions/runs/${runId}`,
+                startedOn: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+              },
+            },
+          };
+
+          fs.writeFileSync("/tmp/repomesh/provenance.json", JSON.stringify(provenance, null, 2) + "\n", "utf8");
+          SCRIPT
+
+          node /tmp/repomesh/build-provenance.mjs
           sha256sum /tmp/repomesh/provenance.json | awk '{print $1}' > /tmp/repomesh/provenance-hash.txt
           echo "Provenance generated"
 
@@ -204,17 +217,19 @@ jobs:
       - name: Append to ledger via PR
         env:
           GH_TOKEN: ${{ secrets.REPOMESH_LEDGER_TOKEN }}
+          GIT_TERMINAL_PROMPT: "0"
           REPO_ID: ${{ github.repository }}
           REPO_SLUG: ${{ github.event.repository.name }}
           VERSION: ${{ github.ref_name }}
           COMMIT: ${{ github.sha }}
         run: |
           BRANCH="event/${REPO_SLUG}/${VERSION}"
+          trap 'rm -rf /tmp/repomesh-ledger' EXIT
 
+          gh auth setup-git --hostname github.com
           gh repo clone "${REPOMESH_LEDGER_REPO}" /tmp/repomesh-ledger -- --depth 1
           cd /tmp/repomesh-ledger
 
-          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${REPOMESH_LEDGER_REPO}.git"
           git config user.name "repomesh-bot"
           git config user.email "repomesh-bot@users.noreply.github.com"
           git checkout -b "$BRANCH"
