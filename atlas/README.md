@@ -1,22 +1,14 @@
 # shipcheck: how it works
 
-Mapped at 2026-12-29 from commit dea62a0 by Atlas 1.28.0.
+Mapped at 2026-12-29 from commit c407f5c by Atlas 1.28.0.
 
 ## What this is
 
 10 parts, mostly Markdown (80 files); code in JavaScript (7), Astro (2), CSS (2) and TypeScript (2). Work enters through 6 doors; CI and Release each reach 2 parts, and CI is followed because a pull request goes through it. It publishes to npm. It deploys a site to GitHub Pages. People run shipcheck.
 
-## What changed since 2026-12-05 (cb693ae)
+## What changed since 2026-12-29 (dea62a0)
 
-- CI's pull request trigger now also names `main`.
-- CI now also runs test/front-door.test.mjs, test/fuzz.test.js, test/repomesh-broadcast.test.mjs and 2 more.
-- CI no longer runs test/.
-- And 5 more changes to doors.
-- .github/dependabot.yml is now read by test/shipcheck.test.mjs.
-- .github/workflows/repomesh-broadcast.yml is now also read by test/repomesh-broadcast.test.mjs.
-- CHANGELOG.md is now also read by .github/workflows/release.yml.
-- And 7 more new writers and readers of places.
-- 7 files added and 20 changed content, across 5 parts.
+Nothing structural changed since 2026-12-29; 8 files changed content.
 
 ## What comes in
 
@@ -93,7 +85,7 @@ Start at bin/shipcheck.mjs to follow one run of shipcheck end to end. This path 
 - 4 writes and 31 reads go to the directory the command is run in, not to this repository.
 - 18 reads go to a path their caller passes, not to this repository.
 - 1 read goes to the directory the command is run in or a path its caller passes, not to this repository.
-- 2 commands are built at run time and not followed, 1 of them in tests.
+- 3 commands are built at run time and not followed, 1 of them in tests.
 - Statistics confidence is low: fewer than 25 source files reach 10 revisions in the window.
 
 Regenerate with `npx --yes @dogfood-lab/atlas map`.

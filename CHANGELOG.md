@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.0.11] - 2026-12-29
+
+### Security & Performance
+
+- **Prevented lifecycle script execution in `defaultPackRunner` (`#46`).** Passes `--ignore-scripts` and `npm_config_ignore_scripts=true` so `shipcheck pack` and `shipcheck secrets` never execute untrusted `prepack` scripts.
+- **Canonical path containment & GitHub slug hardening (`#46`).** Enforced canonical `resolveCanonical`/`isWithinDir` root containment across workspace globbing, `runPublishGate`, and `defaultSecretFileReader`; hardened GitHub owner/repo validation and `encodeURIComponent` in `defaultAlertsChecker`.
+- **Faster registry provenance & dependency gates (`#46`).** Targeted single-version npm registry endpoints with safe `Object.hasOwn` legacy fallback and added bounded async concurrency (`concurrency = 4`) overlapped with alerts checking in `runDepsGate`.
+- **Workflow & site hardening (`#42`, `#44`, `#45`).** Hardened `.github/workflows/repomesh-broadcast.yml` (JSON-escaped provenance script, `gh auth setup-git`, temp-dir cleanup trap, zero plaintext tokens in git remote URLs), upgraded `site/` to `@mcptoolshop/site-theme@^2.4.1`, cleared site audit findings (`0` vulnerabilities), and applied Stitch UX/a11y improvements.
+
 ## [1.0.10] - 2026-12-08
 
 ### Security & Hardening
