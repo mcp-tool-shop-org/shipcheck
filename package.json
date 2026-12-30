@@ -1,14 +1,14 @@
 {
   "name": "@mcptoolshop/shipcheck",
-  "version": "1.0.12",
-  "description": "Product standards for MCP Tool Shop — Ship Gate checklist, error contract, and adoption guides.",
+  "version": "1.0.13",
+  "description": "Product standards for MCP Tool Shop \u2014 Ship Gate checklist, error contract, and adoption guides.",
   "type": "module",
   "bin": {
     "shipcheck": "bin/shipcheck.mjs"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs test/*.test.js",
-    "verify": "node bin/shipcheck.mjs help && node bin/shipcheck.mjs audit && node bin/shipcheck.mjs pack && node bin/shipcheck.mjs secrets && node bin/shipcheck.mjs manifest && node bin/shipcheck.mjs security-docs && node bin/shipcheck.mjs ci && node bin/shipcheck.mjs deps --publishable --no-alerts && echo '✓ verify passed'"
+    "verify": "node bin/shipcheck.mjs help && node bin/shipcheck.mjs audit && node bin/shipcheck.mjs pack && node bin/shipcheck.mjs secrets && node bin/shipcheck.mjs manifest && node bin/shipcheck.mjs security-docs && node bin/shipcheck.mjs ci && node bin/shipcheck.mjs deps --publishable --no-alerts && echo '\u2713 verify passed'"
   },
   "files": [
     "bin",
