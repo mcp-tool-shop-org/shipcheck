@@ -355,14 +355,14 @@ async function readLimitedText(res, maxBytes) {
   return text;
 }
 
-async function fetchEnforcementMode(dogfoodRepo, dogfoodRef, repo, { fetchImpl = fetch } = {}) {
+async function fetchEnforcementMode(dogfoodRepo, dogfoodRef, repo, { fetchImpl = fetch, signal } = {}) {
   const parsedRepo = parseGitHubRepoSlug(repo);
   if (!parsedRepo) {
     throw new Error(`Invalid repository slug: "${repo}" (expected owner/repo)`);
   }
   const policyPath = `policies/repos/${encodeURIComponent(parsedRepo.owner)}/${encodeURIComponent(parsedRepo.repo)}.yaml`;
   const url = buildDogfoodRawUrl(dogfoodRepo, dogfoodRef, policyPath);
-  const res = await fetchImpl(url);
+  const res = await (signal ? fetchImpl(url, { signal }) : fetchImpl(url));
   if (!res.ok) {
     // No policy file = default to required
     return { mode: "required", reason: null, review_after: null };
@@ -371,14 +371,55 @@ async function fetchEnforcementMode(dogfoodRepo, dogfoodRef, repo, { fetchImpl =
   return parseEnforcementPolicy(text);
 }
 
-async function fetchDogfoodIndex(dogfoodRepo, dogfoodRef, { fetchImpl = fetch } = {}) {
+async function fetchDogfoodIndex(dogfoodRepo, dogfoodRef, { fetchImpl = fetch, signal } = {}) {
   const url = buildDogfoodRawUrl(dogfoodRepo, dogfoodRef, "indexes/latest-by-repo.json");
-  const res = await fetchImpl(url);
+  const res = await (signal ? fetchImpl(url, { signal }) : fetchImpl(url));
   if (!res.ok) {
     return { ok: false, error: `DOGFOOD_INDEX_FETCH_FAILED`, detail: `${res.status} from ${url}` };
   }
   const index = await res.json();
   return { ok: true, index };
+}
+
+async function fetchDogfoodInputs(dogfoodRepo, dogfoodRef, repo, { fetchImpl = fetch } = {}) {
+  if (!parseGitHubRepoSlug(repo)) {
+    return { ok: false, stage: "policy", error: new Error(`Invalid repository slug: "${repo}" (expected owner/repo)`) };
+  }
+  if (!parseGitHubRepoSlug(dogfoodRepo)) {
+    return { ok: false, stage: "policy", error: new Error(`Invalid dogfood repository slug: "${dogfoodRepo}" (expected owner/repo)`) };
+  }
+  if (!isValidGitRef(dogfoodRef)) {
+    return { ok: false, stage: "policy", error: new Error(`Invalid dogfood git ref: "${dogfoodRef}"`) };
+  }
+
+  const indexController = new AbortController();
+  const policyPromise = fetchEnforcementMode(dogfoodRepo, dogfoodRef, repo, { fetchImpl });
+  const indexPromise = fetchDogfoodIndex(dogfoodRepo, dogfoodRef, {
+    fetchImpl,
+    signal: indexController.signal,
+  }).then(
+    (value) => ({ status: "fulfilled", value }),
+    (reason) => ({ status: "rejected", reason }),
+  );
+
+  let enforcement;
+  try {
+    enforcement = await policyPromise;
+  } catch (err) {
+    indexController.abort();
+    return { ok: false, stage: "policy", error: err };
+  }
+
+  if (enforcement.mode === "exempt") {
+    indexController.abort();
+    return { ok: true, enforcement, indexResult: null };
+  }
+
+  const indexOutcome = await indexPromise;
+  if (indexOutcome.status === "rejected") {
+    return { ok: false, stage: "index", error: indexOutcome.reason };
+  }
+  return { ok: true, enforcement, indexResult: indexOutcome.value };
 }
 
 function evaluateDogfoodGate(index, repo, surface, freshnessDays) {
@@ -484,13 +525,15 @@ async function dogfoodCommand() {
     fail("INPUT_INVALID_DOGFOOD_REF", `Invalid --dogfood-ref value: "${dogfoodRef}"`, "Expected a valid branch, tag, or commit ref without traversal segments");
   }
 
-  // Fetch enforcement mode
-  let enforcement;
-  try {
-    enforcement = await fetchEnforcementMode(dogfoodRepo, dogfoodRef, repo);
-  } catch (err) {
-    fail("DOGFOOD_POLICY_INVALID", err.message, "Check the dogfood policy file and arguments", 2);
+  // Fetch enforcement mode and dogfood index concurrently (abort index if exempt or policy fails)
+  const inputs = await fetchDogfoodInputs(dogfoodRepo, dogfoodRef, repo);
+  if (!inputs.ok) {
+    if (inputs.stage === "policy") {
+      fail("DOGFOOD_POLICY_INVALID", inputs.error.message, "Check the dogfood policy file and arguments", 2);
+    }
+    throw inputs.error;
   }
+  const { enforcement, indexResult: fetchResult } = inputs;
 
   // Exempt — report and exit clean
   if (enforcement.mode === "exempt") {
@@ -498,8 +541,6 @@ async function dogfoodCommand() {
     return;
   }
 
-  // Fetch index
-  const fetchResult = await fetchDogfoodIndex(dogfoodRepo, dogfoodRef);
   if (!fetchResult.ok) {
     fail(fetchResult.error, fetchResult.detail, "Check that dogfood-lab/testing-os repo and indexes/latest-by-repo.json exist");
   }
@@ -2153,7 +2194,7 @@ ${DIM}https://github.com/mcp-tool-shop-org/shipcheck${RESET}
 
 // Exports for testing
 export {
-  evaluateDogfoodGate, fetchEnforcementMode, fetchDogfoodIndex,
+  evaluateDogfoodGate, fetchEnforcementMode, fetchDogfoodIndex, fetchDogfoodInputs,
   parseGitHubRepoSlug, isValidGitRef, buildDogfoodRawUrl, parseEnforcementPolicy, MAX_POLICY_BYTES,
   summarizeFrontDoor, runFrontDoorGate,
   isWithinDir, workspaceGlobs, expandWorkspaceGlob, runPublishGate, discoverPublishablePackages,

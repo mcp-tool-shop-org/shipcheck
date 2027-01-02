@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
-  evaluateDogfoodGate, fetchEnforcementMode, fetchDogfoodIndex,
+  evaluateDogfoodGate, fetchEnforcementMode, fetchDogfoodIndex, fetchDogfoodInputs,
   parseGitHubRepoSlug, isValidGitRef, buildDogfoodRawUrl, parseEnforcementPolicy, MAX_POLICY_BYTES,
   isWithinDir, workspaceGlobs, expandWorkspaceGlob, runPublishGate, discoverPublishablePackages,
   DEFAULT_NPM_REGISTRY, buildSanitizedChildEnv, defaultPackRunner,
@@ -548,6 +548,218 @@ describe("fetchEnforcementMode", () => {
     });
     assert.equal(failRes.ok, false);
     assert.equal(failRes.error, "DOGFOOD_INDEX_FETCH_FAILED");
+  });
+});
+
+describe("fetchDogfoodInputs concurrent fetching [f8fb6034]", () => {
+  it("starts policy and index fetches concurrently before either settles", async () => {
+    const started = [];
+    let releaseBoth;
+    const bothStarted = new Promise((resolve) => { releaseBoth = resolve; });
+    const receivedSignals = new Map();
+
+    const mockFetch = async (url, options) => {
+      started.push(url);
+      receivedSignals.set(url, options?.signal);
+      if (started.length === 2) {
+        releaseBoth();
+      }
+      await bothStarted;
+      if (url.endsWith(".yaml")) {
+        return { ok: false, status: 404 };
+      }
+      return { ok: true, json: async () => ({ "mcp-tool-shop-org/shipcheck": {} }) };
+    };
+
+    const result = await fetchDogfoodInputs(
+      "dogfood-lab/testing-os",
+      "main",
+      "mcp-tool-shop-org/shipcheck",
+      { fetchImpl: mockFetch }
+    );
+
+    assert.equal(started.length, 2);
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.enforcement, { mode: "required", reason: null, review_after: null });
+    assert.deepEqual(result.indexResult, { ok: true, index: { "mcp-tool-shop-org/shipcheck": {} } });
+    const indexUrl = started.find((u) => u.endsWith("indexes/latest-by-repo.json"));
+    assert.ok(indexUrl);
+    assert.equal(receivedSignals.get(indexUrl)?.aborted, false);
+  });
+
+  it("aborts in-flight index fetch and returns clean exempt result without waiting for index", async () => {
+    let indexSignal = null;
+    const mockFetch = async (url, options) => {
+      if (url.endsWith("indexes/latest-by-repo.json")) {
+        indexSignal = options?.signal;
+        return new Promise((_, reject) => {
+          options?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          }, { once: true });
+        });
+      }
+      return {
+        ok: true,
+        text: async () => "enforcement:\n  mode: exempt\n  reason: docs only\n",
+      };
+    };
+
+    const result = await fetchDogfoodInputs(
+      "dogfood-lab/testing-os",
+      "main",
+      "mcp-tool-shop-org/docs-only",
+      { fetchImpl: mockFetch }
+    );
+
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.enforcement, { mode: "exempt", reason: "docs only", review_after: null });
+    assert.equal(result.indexResult, null);
+    assert.equal(indexSignal?.aborted, true);
+  });
+
+  it("returns exempt cleanly even if the concurrent index fetch rejects", async () => {
+    let releasePolicy;
+    const policyGate = new Promise((resolve) => { releasePolicy = resolve; });
+
+    const mockFetch = async (url) => {
+      if (url.endsWith("indexes/latest-by-repo.json")) {
+        releasePolicy();
+        throw new Error("network reset");
+      }
+      await policyGate;
+      return {
+        ok: true,
+        text: async () => "enforcement:\n  mode: exempt\n",
+      };
+    };
+
+    const result = await fetchDogfoodInputs(
+      "dogfood-lab/testing-os",
+      "main",
+      "mcp-tool-shop-org/docs-only",
+      { fetchImpl: mockFetch }
+    );
+
+    assert.equal(result.ok, true);
+    assert.equal(result.enforcement.mode, "exempt");
+    assert.equal(result.indexResult, null);
+  });
+
+  it("aborts in-flight index fetch and reports policy stage on policy failure", async () => {
+    let indexSignal = null;
+    const mockFetch = async (url, options) => {
+      if (url.endsWith("indexes/latest-by-repo.json")) {
+        indexSignal = options?.signal;
+        return new Promise((_, reject) => {
+          options?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          }, { once: true });
+        });
+      }
+      return {
+        ok: true,
+        headers: new Headers({ "content-length": String(MAX_POLICY_BYTES + 1) }),
+        text: async () => "enforcement:\n  mode: exempt\n",
+      };
+    };
+
+    const result = await fetchDogfoodInputs(
+      "dogfood-lab/testing-os",
+      "main",
+      "mcp-tool-shop-org/shipcheck",
+      { fetchImpl: mockFetch }
+    );
+
+    assert.equal(result.ok, false);
+    assert.equal(result.stage, "policy");
+    assert.match(result.error.message, /exceeds maximum size/);
+    assert.equal(indexSignal?.aborted, true);
+  });
+
+  it("reports index stage rejection and non-OK index responses for non-exempt repos", async () => {
+    const rejected = await fetchDogfoodInputs(
+      "dogfood-lab/testing-os",
+      "main",
+      "mcp-tool-shop-org/shipcheck",
+      {
+        fetchImpl: async (url) => {
+          if (url.endsWith("indexes/latest-by-repo.json")) {
+            throw new Error("socket hang up");
+          }
+          return { ok: false, status: 404 };
+        },
+      }
+    );
+    assert.equal(rejected.ok, false);
+    assert.equal(rejected.stage, "index");
+    assert.match(rejected.error.message, /socket hang up/);
+
+    const httpError = await fetchDogfoodInputs(
+      "dogfood-lab/testing-os",
+      "main",
+      "mcp-tool-shop-org/shipcheck",
+      {
+        fetchImpl: async (url) => {
+          if (url.endsWith("indexes/latest-by-repo.json")) {
+            return { ok: false, status: 503 };
+          }
+          return { ok: true, text: async () => "enforcement:\n  mode: warn-only\n" };
+        },
+      }
+    );
+    assert.equal(httpError.ok, true);
+    assert.equal(httpError.enforcement.mode, "warn-only");
+    assert.equal(httpError.indexResult.ok, false);
+    assert.equal(httpError.indexResult.error, "DOGFOOD_INDEX_FETCH_FAILED");
+  });
+
+  it("rejects invalid slugs and refs before launching either fetch", async () => {
+    let called = false;
+    const mockFetch = async () => {
+      called = true;
+      throw new Error("should not be called");
+    };
+
+    const badRepo = await fetchDogfoodInputs("dogfood-lab/testing-os", "main", "../bad/slug", { fetchImpl: mockFetch });
+    assert.equal(badRepo.ok, false);
+    assert.equal(badRepo.stage, "policy");
+    assert.match(badRepo.error.message, /Invalid repository slug/);
+
+    const badDogfoodRepo = await fetchDogfoodInputs("../bad/repo", "main", "org/repo", { fetchImpl: mockFetch });
+    assert.equal(badDogfoodRepo.ok, false);
+    assert.equal(badDogfoodRepo.stage, "policy");
+    assert.match(badDogfoodRepo.error.message, /Invalid dogfood repository slug/);
+
+    const badRef = await fetchDogfoodInputs("dogfood-lab/testing-os", "main/../evil", "org/repo", { fetchImpl: mockFetch });
+    assert.equal(badRef.ok, false);
+    assert.equal(badRef.stage, "policy");
+    assert.match(badRef.error.message, /Invalid dogfood git ref/);
+
+    assert.equal(called, false);
+  });
+
+  it("forwards signal option only when supplied to fetchEnforcementMode and fetchDogfoodIndex", async () => {
+    const calls = [];
+    const mockFetch = async (url, ...rest) => {
+      calls.push({ url, argCount: rest.length, signal: rest[0]?.signal });
+      if (url.endsWith("indexes/latest-by-repo.json")) {
+        return { ok: true, json: async () => ({}) };
+      }
+      return { ok: false, status: 404 };
+    };
+
+    const controller = new AbortController();
+    await fetchEnforcementMode("dogfood-lab/testing-os", "main", "org/repo", { fetchImpl: mockFetch });
+    await fetchEnforcementMode("dogfood-lab/testing-os", "main", "org/repo", { fetchImpl: mockFetch, signal: controller.signal });
+    await fetchDogfoodIndex("dogfood-lab/testing-os", "main", { fetchImpl: mockFetch });
+    await fetchDogfoodIndex("dogfood-lab/testing-os", "main", { fetchImpl: mockFetch, signal: controller.signal });
+
+    assert.equal(calls[0].argCount, 0);
+    assert.equal(calls[1].argCount, 1);
+    assert.equal(calls[1].signal, controller.signal);
+    assert.equal(calls[2].argCount, 0);
+    assert.equal(calls[3].argCount, 1);
+    assert.equal(calls[3].signal, controller.signal);
   });
 });
 
