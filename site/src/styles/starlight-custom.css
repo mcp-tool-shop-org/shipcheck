@@ -38,7 +38,7 @@
   --sc-btn-primary-fg: #09090b;
   --sc-btn-secondary-bg: #111114;
   --sc-btn-secondary-fg: #fafafa;
-  --sc-btn-secondary-border: #3f3f46;
+  --sc-btn-secondary-border: #71717a;
 }
 
 :root[data-theme='light'] {
@@ -94,6 +94,24 @@ site-search button[data-open-modal] {
 .sl-markdown-content pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.sl-markdown-content .sl-table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  border-radius: 0.375rem;
+}
+
+.sl-markdown-content .sl-table-scroll:focus-visible {
+  outline: 2px solid var(--sl-color-accent);
+  outline-offset: 2px;
+}
+
+.sl-markdown-content .sl-table-scroll > table {
+  display: table;
+  width: max-content;
+  min-width: 100%;
+  overflow-x: visible;
 }
 
 .sl-markdown-content th {
