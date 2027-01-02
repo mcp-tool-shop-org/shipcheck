@@ -222,30 +222,158 @@ function auditCommand() {
 const DEFAULT_DOGFOOD_REPO = "dogfood-lab/testing-os";
 const DEFAULT_DOGFOOD_REF = "main";
 const DEFAULT_FRESHNESS_DAYS = 30;
+const MAX_POLICY_BYTES = 64 * 1024;
+const VALID_ENFORCEMENT_MODES = new Set(["required", "warn-only", "exempt"]);
 
-async function fetchEnforcementMode(dogfoodRepo, dogfoodRef, repo) {
-  // Extract org/name from repo slug to build policy path
-  const policyPath = `policies/repos/${repo}.yaml`;
-  const url = `https://raw.githubusercontent.com/${dogfoodRepo}/${dogfoodRef}/${policyPath}`;
-  const res = await fetch(url);
+function parseGitHubRepoSlug(slug) {
+  if (typeof slug !== "string" || !slug) return null;
+  const parts = slug.split("/");
+  if (parts.length !== 2) return null;
+  const [owner, repo] = parts;
+  if (!isValidGitHubSegment(owner) || !isValidGitHubSegment(repo)) return null;
+  return { owner, repo };
+}
+
+function isValidGitRef(ref) {
+  if (typeof ref !== "string" || !ref || ref.length > 256) return false;
+  if (ref.includes("..") || ref.endsWith(".lock")) return false;
+  const segments = ref.split("/");
+  return segments.every(
+    (seg) => seg.length > 0 && !seg.startsWith(".") && !seg.endsWith(".") && /^[A-Za-z0-9._-]+$/.test(seg)
+  );
+}
+
+function buildDogfoodRawUrl(dogfoodRepo, dogfoodRef, relativePath) {
+  const parsedDogfood = parseGitHubRepoSlug(dogfoodRepo);
+  if (!parsedDogfood) {
+    throw new Error(`Invalid dogfood repository slug: "${dogfoodRepo}" (expected owner/repo)`);
+  }
+  if (!isValidGitRef(dogfoodRef)) {
+    throw new Error(`Invalid dogfood git ref: "${dogfoodRef}"`);
+  }
+  const encodedOwner = encodeURIComponent(parsedDogfood.owner);
+  const encodedRepo = encodeURIComponent(parsedDogfood.repo);
+  const encodedRef = dogfoodRef.split("/").map(encodeURIComponent).join("/");
+  const url = new URL(`https://raw.githubusercontent.com/${encodedOwner}/${encodedRepo}/${encodedRef}/${relativePath}`);
+  const expectedPrefix = `/${encodedOwner}/${encodedRepo}/${encodedRef}/`;
+  if (url.origin !== "https://raw.githubusercontent.com" || !url.pathname.startsWith(expectedPrefix)) {
+    throw new Error(`Refused dogfood URL outside ${parsedDogfood.owner}/${parsedDogfood.repo}`);
+  }
+  return url.href;
+}
+
+function parseEnforcementPolicy(text) {
+  if (typeof text !== "string" || text.length === 0) {
+    return { mode: "required", reason: null, review_after: null };
+  }
+  if (Buffer.byteLength(text, "utf8") > MAX_POLICY_BYTES) {
+    throw new Error(`Policy file exceeds maximum size of ${MAX_POLICY_BYTES} bytes`);
+  }
+
+  let inEnforcement = false;
+  let baseIndent = -1;
+  let mode = "required";
+  let reason = null;
+  let review_after = null;
+
+  const lines = text.split(/\r?\n/);
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+
+    const indent = rawLine.length - rawLine.trimStart().length;
+
+    if (!inEnforcement) {
+      if (trimmed === "enforcement:" || /^enforcement:\s+#/.test(trimmed)) {
+        inEnforcement = true;
+        baseIndent = indent;
+      }
+      continue;
+    }
+
+    if (indent <= baseIndent) {
+      break;
+    }
+
+    const colonIdx = trimmed.indexOf(":");
+    if (colonIdx === -1) continue;
+    const key = trimmed.slice(0, colonIdx).trim();
+    const value = trimmed.slice(colonIdx + 1).trim();
+
+    if (key === "mode" && value) {
+      const token = value.split(/\s+/)[0];
+      if (VALID_ENFORCEMENT_MODES.has(token)) {
+        mode = token;
+      }
+    } else if (key === "reason" && value) {
+      reason = value === "null" ? null : value;
+    } else if (key === "review_after" && value) {
+      const token = value.split(/\s+/)[0];
+      review_after = token === "null" ? null : token;
+    }
+  }
+
+  return { mode, reason, review_after };
+}
+
+async function readLimitedText(res, maxBytes) {
+  const contentLength = res.headers?.get?.("content-length");
+  if (contentLength !== null && contentLength !== undefined) {
+    const declared = Number(contentLength);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      throw new Error(`Policy file exceeds maximum size of ${maxBytes} bytes`);
+    }
+  }
+
+  if (res.body && typeof res.body.getReader === "function") {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let totalBytes = 0;
+    let text = "";
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          await reader.cancel().catch(() => {});
+          throw new Error(`Policy file exceeds maximum size of ${maxBytes} bytes`);
+        }
+        text += decoder.decode(value, { stream: true });
+      }
+      text += decoder.decode();
+      return text;
+    } finally {
+      reader.releaseLock?.();
+    }
+  }
+
+  const text = await res.text();
+  if (Buffer.byteLength(text, "utf8") > maxBytes) {
+    throw new Error(`Policy file exceeds maximum size of ${maxBytes} bytes`);
+  }
+  return text;
+}
+
+async function fetchEnforcementMode(dogfoodRepo, dogfoodRef, repo, { fetchImpl = fetch } = {}) {
+  const parsedRepo = parseGitHubRepoSlug(repo);
+  if (!parsedRepo) {
+    throw new Error(`Invalid repository slug: "${repo}" (expected owner/repo)`);
+  }
+  const policyPath = `policies/repos/${encodeURIComponent(parsedRepo.owner)}/${encodeURIComponent(parsedRepo.repo)}.yaml`;
+  const url = buildDogfoodRawUrl(dogfoodRepo, dogfoodRef, policyPath);
+  const res = await fetchImpl(url);
   if (!res.ok) {
     // No policy file = default to required
     return { mode: "required", reason: null, review_after: null };
   }
-  const text = await res.text();
-  // Simple extraction — no YAML parser needed
-  const modeMatch = text.match(/enforcement:\s*\n\s+mode:\s*(\S+)/);
-  const mode = modeMatch ? modeMatch[1] : "required";
-  const reasonMatch = text.match(/enforcement:[\s\S]*?reason:\s*(.+)/);
-  const reason = reasonMatch ? reasonMatch[1].trim() : null;
-  const reviewMatch = text.match(/enforcement:[\s\S]*?review_after:\s*(\S+)/);
-  const review_after = reviewMatch ? reviewMatch[1] : null;
-  return { mode, reason: reason === "null" ? null : reason, review_after: review_after === "null" ? null : review_after };
+  const text = await readLimitedText(res, MAX_POLICY_BYTES);
+  return parseEnforcementPolicy(text);
 }
 
-async function fetchDogfoodIndex(dogfoodRepo, dogfoodRef) {
-  const url = `https://raw.githubusercontent.com/${dogfoodRepo}/${dogfoodRef}/indexes/latest-by-repo.json`;
-  const res = await fetch(url);
+async function fetchDogfoodIndex(dogfoodRepo, dogfoodRef, { fetchImpl = fetch } = {}) {
+  const url = buildDogfoodRawUrl(dogfoodRepo, dogfoodRef, "indexes/latest-by-repo.json");
+  const res = await fetchImpl(url);
   if (!res.ok) {
     return { ok: false, error: `DOGFOOD_INDEX_FETCH_FAILED`, detail: `${res.status} from ${url}` };
   }
@@ -343,12 +471,26 @@ async function dogfoodCommand() {
   if (!repo) {
     fail("INPUT_MISSING_REPO", "Missing --repo flag", "Usage: shipcheck dogfood --repo org/repo --surface cli");
   }
+  if (!parseGitHubRepoSlug(repo)) {
+    fail("INPUT_INVALID_REPO", `Invalid --repo value: "${repo}"`, "Expected owner/repo with alphanumeric, dot, underscore, or hyphen segments");
+  }
   if (!surface) {
     fail("INPUT_MISSING_SURFACE", "Missing --surface flag", "Usage: shipcheck dogfood --repo org/repo --surface cli");
   }
+  if (!parseGitHubRepoSlug(dogfoodRepo)) {
+    fail("INPUT_INVALID_DOGFOOD_REPO", `Invalid --dogfood-repo value: "${dogfoodRepo}"`, "Expected owner/repo with alphanumeric, dot, underscore, or hyphen segments");
+  }
+  if (!isValidGitRef(dogfoodRef)) {
+    fail("INPUT_INVALID_DOGFOOD_REF", `Invalid --dogfood-ref value: "${dogfoodRef}"`, "Expected a valid branch, tag, or commit ref without traversal segments");
+  }
 
   // Fetch enforcement mode
-  const enforcement = await fetchEnforcementMode(dogfoodRepo, dogfoodRef, repo);
+  let enforcement;
+  try {
+    enforcement = await fetchEnforcementMode(dogfoodRepo, dogfoodRef, repo);
+  } catch (err) {
+    fail("DOGFOOD_POLICY_INVALID", err.message, "Check the dogfood policy file and arguments", 2);
+  }
 
   // Exempt — report and exit clean
   if (enforcement.mode === "exempt") {
@@ -2011,7 +2153,9 @@ ${DIM}https://github.com/mcp-tool-shop-org/shipcheck${RESET}
 
 // Exports for testing
 export {
-  evaluateDogfoodGate, fetchEnforcementMode, summarizeFrontDoor, runFrontDoorGate,
+  evaluateDogfoodGate, fetchEnforcementMode, fetchDogfoodIndex,
+  parseGitHubRepoSlug, isValidGitRef, buildDogfoodRawUrl, parseEnforcementPolicy, MAX_POLICY_BYTES,
+  summarizeFrontDoor, runFrontDoorGate,
   isWithinDir, workspaceGlobs, expandWorkspaceGlob, runPublishGate, discoverPublishablePackages,
   DEFAULT_NPM_REGISTRY, buildSanitizedChildEnv, defaultPackRunner,
   scanTextForSecrets, defaultSecretFileReader, runSecretsGate,

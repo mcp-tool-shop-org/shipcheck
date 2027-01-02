@@ -6,7 +6,8 @@ import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
-  evaluateDogfoodGate, fetchEnforcementMode,
+  evaluateDogfoodGate, fetchEnforcementMode, fetchDogfoodIndex,
+  parseGitHubRepoSlug, isValidGitRef, buildDogfoodRawUrl, parseEnforcementPolicy, MAX_POLICY_BYTES,
   isWithinDir, workspaceGlobs, expandWorkspaceGlob, runPublishGate, discoverPublishablePackages,
   DEFAULT_NPM_REGISTRY, buildSanitizedChildEnv, defaultPackRunner,
   scanTextForSecrets, defaultSecretFileReader, runSecretsGate,
@@ -432,6 +433,205 @@ describe("fetchEnforcementMode", () => {
       "dogfood-lab/testing-os", "main", "mcp-tool-shop-org/nonexistent-repo-xyz"
     );
     assert.equal(result.mode, "required");
+  });
+
+  it("rejects URL traversal in repo, dogfoodRepo, and dogfoodRef without calling fetch", async () => {
+    let called = false;
+    const mockFetch = async () => {
+      called = true;
+      return { ok: true, text: async () => "enforcement:\n  mode: exempt\n" };
+    };
+
+    await assert.rejects(
+      fetchEnforcementMode("dogfood-lab/testing-os", "main", "../../../attacker/evil/main/exempt", { fetchImpl: mockFetch }),
+      /Invalid repository slug/
+    );
+    await assert.rejects(
+      fetchEnforcementMode("dogfood-lab/testing-os", "main", "org/repo?foo=bar#baz", { fetchImpl: mockFetch }),
+      /Invalid repository slug/
+    );
+    await assert.rejects(
+      fetchEnforcementMode("../attacker/evil", "main", "mcp-tool-shop-org/shipcheck", { fetchImpl: mockFetch }),
+      /Invalid dogfood repository slug/
+    );
+    await assert.rejects(
+      fetchEnforcementMode("dogfood-lab/testing-os", "../../attacker/evil/main", "mcp-tool-shop-org/shipcheck", { fetchImpl: mockFetch }),
+      /Invalid dogfood git ref/
+    );
+    await assert.rejects(
+      fetchDogfoodIndex("../attacker/evil", "main", { fetchImpl: mockFetch }),
+      /Invalid dogfood repository slug/
+    );
+    await assert.rejects(
+      fetchDogfoodIndex("dogfood-lab/testing-os", "main/../evil", { fetchImpl: mockFetch }),
+      /Invalid dogfood git ref/
+    );
+    assert.equal(called, false);
+  });
+
+  it("fetches and parses valid enforcement policies and handles 404 via fetchImpl", async () => {
+    const seenUrls = [];
+    const mockFetch = async (url) => {
+      seenUrls.push(url);
+      if (url.endsWith("exempt-repo.yaml")) {
+        return {
+          ok: true,
+          headers: new Headers({ "content-length": "80" }),
+          body: new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode("enforcement:\n  mode: exempt\n  reason: library only\n  review_after: 2027-06-01\n"));
+              controller.close();
+            },
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    };
+
+    const exempt = await fetchEnforcementMode("dogfood-lab/testing-os", "release/v1.0", "mcp-tool-shop-org/exempt-repo", { fetchImpl: mockFetch });
+    assert.deepEqual(exempt, { mode: "exempt", reason: "library only", review_after: "2027-06-01" });
+    assert.equal(
+      seenUrls[0],
+      "https://raw.githubusercontent.com/dogfood-lab/testing-os/release/v1.0/policies/repos/mcp-tool-shop-org/exempt-repo.yaml"
+    );
+
+    const missing = await fetchEnforcementMode("dogfood-lab/testing-os", "main", "mcp-tool-shop-org/missing", { fetchImpl: mockFetch });
+    assert.deepEqual(missing, { mode: "required", reason: null, review_after: null });
+  });
+
+  it("rejects oversized policy responses via Content-Length, ReadableStream, and text fallback", async () => {
+    const oversizedHeaderFetch = async () => ({
+      ok: true,
+      headers: new Headers({ "content-length": String(MAX_POLICY_BYTES + 1) }),
+      text: async () => "enforcement:\n  mode: exempt\n",
+    });
+    await assert.rejects(
+      fetchEnforcementMode("dogfood-lab/testing-os", "main", "mcp-tool-shop-org/shipcheck", { fetchImpl: oversizedHeaderFetch }),
+      /exceeds maximum size/
+    );
+
+    const oversizedStreamFetch = async () => ({
+      ok: true,
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(new Uint8Array(MAX_POLICY_BYTES + 16));
+          controller.close();
+        },
+      }),
+    });
+    await assert.rejects(
+      fetchEnforcementMode("dogfood-lab/testing-os", "main", "mcp-tool-shop-org/shipcheck", { fetchImpl: oversizedStreamFetch }),
+      /exceeds maximum size/
+    );
+
+    const oversizedTextFetch = async () => ({
+      ok: true,
+      text: async () => "a".repeat(MAX_POLICY_BYTES + 1),
+    });
+    await assert.rejects(
+      fetchEnforcementMode("dogfood-lab/testing-os", "main", "mcp-tool-shop-org/shipcheck", { fetchImpl: oversizedTextFetch }),
+      /exceeds maximum size/
+    );
+  });
+
+  it("fetchDogfoodIndex returns index on 200 and error object on non-OK", async () => {
+    const okRes = await fetchDogfoodIndex("dogfood-lab/testing-os", "main", {
+      fetchImpl: async (url) => {
+        assert.equal(url, "https://raw.githubusercontent.com/dogfood-lab/testing-os/main/indexes/latest-by-repo.json");
+        return { ok: true, json: async () => ({ "org/repo": {} }) };
+      },
+    });
+    assert.deepEqual(okRes, { ok: true, index: { "org/repo": {} } });
+
+    const failRes = await fetchDogfoodIndex("dogfood-lab/testing-os", "main", {
+      fetchImpl: async () => ({ ok: false, status: 500 }),
+    });
+    assert.equal(failRes.ok, false);
+    assert.equal(failRes.error, "DOGFOOD_INDEX_FETCH_FAILED");
+  });
+});
+
+describe("dogfood URL validation and linear policy parser [43599e9e]", () => {
+  it("parseGitHubRepoSlug accepts valid owner/repo and rejects traversal or malformed slugs", () => {
+    assert.deepEqual(parseGitHubRepoSlug("mcp-tool-shop-org/shipcheck"), { owner: "mcp-tool-shop-org", repo: "shipcheck" });
+    assert.deepEqual(parseGitHubRepoSlug("org_1/my.repo-2"), { owner: "org_1", repo: "my.repo-2" });
+    for (const bad of ["", null, "only-one", "a/b/c", "../repo", "org/..", "./repo", "org/.", "org/repo?x=1", "org/repo#h", "org/repo%2f.."]) {
+      assert.equal(parseGitHubRepoSlug(bad), null, `expected null for ${String(bad)}`);
+    }
+  });
+
+  it("isValidGitRef accepts normal branches/tags/SHAs and rejects traversal or control chars", () => {
+    for (const good of ["main", "v1.2.3", "release/v1.0", "a1b2c3d4e5f6"]) {
+      assert.equal(isValidGitRef(good), true, `expected valid ref for ${good}`);
+    }
+    for (const bad of ["", null, ".", "..", "main/../evil", "main/./evil", "/main", "main/", "main//sub", "main.lock", "main?a=1", "main#x", "main%2f..", "a".repeat(257)]) {
+      assert.equal(isValidGitRef(bad), false, `expected invalid ref for ${String(bad)}`);
+    }
+  });
+
+  it("buildDogfoodRawUrl blocks relative path traversal outside dogfood repo", () => {
+    assert.equal(
+      buildDogfoodRawUrl("dogfood-lab/testing-os", "main", "policies/repos/org/repo.yaml"),
+      "https://raw.githubusercontent.com/dogfood-lab/testing-os/main/policies/repos/org/repo.yaml"
+    );
+    assert.throws(
+      () => buildDogfoodRawUrl("dogfood-lab/testing-os", "main", "../../../attacker/evil/main/exempt.yaml"),
+      /Refused dogfood URL outside/
+    );
+  });
+
+  it("parseEnforcementPolicy parses modes, ignores comments/sibling blocks, and rejects unknown modes", () => {
+    assert.deepEqual(parseEnforcementPolicy(""), { mode: "required", reason: null, review_after: null });
+    assert.deepEqual(parseEnforcementPolicy(null), { mode: "required", reason: null, review_after: null });
+
+    const yaml = [
+      "# enforcement:",
+      "repo: org/repo",
+      "enforcement: # active",
+      "  mode: warn-only",
+      "  reason: migrating to v2",
+      "  review_after: 2027-03-01",
+      "other:",
+      "  mode: exempt",
+      "  reason: should be ignored",
+    ].join("\r\n");
+    assert.deepEqual(parseEnforcementPolicy(yaml), {
+      mode: "warn-only",
+      reason: "migrating to v2",
+      review_after: "2027-03-01",
+    });
+
+    const nullFields = "enforcement:\n  mode: unknown-mode\n  reason: null\n  review_after: null\n";
+    assert.deepEqual(parseEnforcementPolicy(nullFields), {
+      mode: "required",
+      reason: null,
+      review_after: null,
+    });
+
+    assert.throws(() => parseEnforcementPolicy("x".repeat(MAX_POLICY_BYTES + 1)), /exceeds maximum size/);
+  });
+
+  it("parseEnforcementPolicy runs in linear time on repeated enforcement headers (anti-ReDoS)", () => {
+    const repeated = "enforcement:\n".repeat(4000);
+    const start = performance.now();
+    const res = parseEnforcementPolicy(repeated);
+    const elapsedMs = performance.now() - start;
+    assert.deepEqual(res, { mode: "required", reason: null, review_after: null });
+    assert.ok(elapsedMs < 200, `expected linear parse (<200ms), took ${elapsedMs.toFixed(1)}ms`);
+  });
+
+  it("CLI rejects traversal in --repo, --dogfood-repo, and --dogfood-ref before network calls", () => {
+    const badRepo = run(["dogfood", "--repo", "../../../attacker/evil/main/exempt", "--surface", "cli"], process.cwd());
+    assert.equal(badRepo.exitCode, 1);
+    assert.ok(badRepo.stderr.includes("INPUT_INVALID_REPO"));
+
+    const badDogfoodRepo = run(["dogfood", "--repo", "org/repo", "--surface", "cli", "--dogfood-repo", "../attacker/evil"], process.cwd());
+    assert.equal(badDogfoodRepo.exitCode, 1);
+    assert.ok(badDogfoodRepo.stderr.includes("INPUT_INVALID_DOGFOOD_REPO"));
+
+    const badDogfoodRef = run(["dogfood", "--repo", "org/repo", "--surface", "cli", "--dogfood-ref", "../../attacker/evil/main"], process.cwd());
+    assert.equal(badDogfoodRef.exitCode, 1);
+    assert.ok(badDogfoodRef.stderr.includes("INPUT_INVALID_DOGFOOD_REF"));
   });
 });
 
